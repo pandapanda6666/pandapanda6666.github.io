@@ -564,9 +564,9 @@
                         <label id="lblKeyDirectLoginTitle" class="block text-xs sm:text-sm font-bold text-emerald-900 flex items-center gap-1.5">
                             <i class="fas fa-key text-emerald-600"></i> 通行金鑰直接登入
                         </label>
-                        <label class="cursor-pointer text-xs font-bold text-emerald-700 hover:text-emerald-900 bg-emerald-100 hover:bg-emerald-200 px-3 py-1.5 rounded-lg transition flex items-center gap-1 shadow-sm">
+                        <label class="cursor-pointer text-xs font-bold text-emerald-700 hover:text-emerald-900 bg-emerald-100 hover:bg-emerald-200 px-3 py-1.5 rounded-lg transition flex items-center gap-1 shadow-sm" title="點擊選取金鑰檔案，支援 .pandakey、.txt、.key、.json 或任意文字檔">
                             <i class="fas fa-file-upload"></i> <span id="txtKeyUploadBtn">上傳金鑰檔</span>
-                            <input type="file" id="keyLoginFileInput" accept=".pandakey,.key,.txt" class="hidden" onchange="handleKeyFileSelect(this)">
+                            <input type="file" id="keyLoginFileInput" accept="*/*,text/plain,application/json,.pandakey,.key,.txt,.json" class="hidden" onclick="this.value=null;" onchange="handleKeyFileSelect(this)">
                         </label>
                     </div>
                     
@@ -579,7 +579,7 @@
 
                     <div id="keyFileNotice" class="hidden text-xs text-emerald-800 bg-white px-3 py-2 rounded-lg border border-emerald-300 flex items-center justify-between shadow-sm">
                         <span id="keyFileNameText" class="truncate font-mono font-bold"></span>
-                        <button type="button" onclick="clearKeyFileInput()" class="text-red-500 hover:text-red-700 ml-2 font-bold px-1" title="清除檔案">✕</button>
+                        <button type="button" onclick="clearKeyFileInput()" class="text-red-500 hover:text-red-700 ml-2 font-bold px-1" title="清除檔案"><i class="fas fa-times"></i></button>
                     </div>
 
                     <p id="txtKeyDesc" class="text-xs text-slate-600 leading-relaxed">
@@ -1048,6 +1048,7 @@
         "keyCreatedTitle": "通行金鑰生成成功！",
         "keyCreatedDesc": "此金鑰僅完整顯示這一次，請務必立即複製或下載金鑰檔案妥善保存。",
         "keyFullTextLabel": "長串通行金鑰字串：",
+        "customKeyFileNameLabel": "自訂金鑰檔案名稱：",
         "keyCopyBtn": "複製長串金鑰",
         "keyDownloadBtn": "下載金鑰檔案",
         "keyCloseBtn": "我已妥善保存，關閉視窗",
@@ -1188,6 +1189,7 @@
         "keyCreatedTitle": "通行金鑰生成成功！",
         "keyCreatedDesc": "此金鑰僅完整顯示這一次，請務必立即複製或下載金鑰檔案妥善保存。",
         "keyFullTextLabel": "長串通行金鑰字串：",
+        "customKeyFileNameLabel": "自訂金鑰檔案名稱：",
         "keyCopyBtn": "複製長串金鑰",
         "keyDownloadBtn": "下載金鑰檔案",
         "keyCloseBtn": "我已妥善保存，關閉視窗",
@@ -1328,6 +1330,7 @@
         "keyCreatedTitle": "通行密钥生成成功！",
         "keyCreatedDesc": "此密钥仅完整显示这一次，请务必立即复制或下载密钥文件妥善保存。",
         "keyFullTextLabel": "长串通行密钥字符串：",
+        "customKeyFileNameLabel": "自定义密钥文件名称：",
         "keyCopyBtn": "复制长串密钥",
         "keyDownloadBtn": "下载密钥文件",
         "keyCloseBtn": "我已妥善保存，关闭窗口",
@@ -1468,6 +1471,7 @@
         "keyCreatedTitle": "パスキーが正常に生成されました！",
         "keyCreatedDesc": "このキーの全容が表示されるのは今回限りです。必ず直ちにコピーまたはダウンロードして安全に保管してください。",
         "keyFullTextLabel": "パスキー文字列：",
+        "customKeyFileNameLabel": "カスタムキーファイル名：",
         "keyCopyBtn": "キー文字列をコピー",
         "keyDownloadBtn": "キーファイルをダウンロード",
         "keyCloseBtn": "保存完了、ウィンドウを閉じる",
@@ -1608,6 +1612,7 @@
         "keyCreatedTitle": "Passkey Generated Successfully!",
         "keyCreatedDesc": "This key will only be shown in full once. Please copy or download it immediately and store it safely.",
         "keyFullTextLabel": "Full Passkey String:",
+        "customKeyFileNameLabel": "Custom Passkey File Name:",
         "keyCopyBtn": "Copy Full Key",
         "keyDownloadBtn": "Download Key File",
         "keyCloseBtn": "I Have Saved It Safely, Close Window",
@@ -1921,6 +1926,8 @@
             if (keyCreatedDesc) keyCreatedDesc.innerText = t.keyCreatedDesc;
             const lblKeyFull = document.getElementById('lblKeyFullText');
             if (lblKeyFull) lblKeyFull.innerText = t.keyFullTextLabel;
+            const lblCustomName = document.getElementById('lblCustomKeyFileName');
+            if (lblCustomName) lblCustomName.innerText = t.customKeyFileNameLabel || '自訂金鑰檔案名稱：';
             const txtCopyKey = document.getElementById('txtBtnCopyKey');
             if (txtCopyKey) txtCopyKey.innerText = t.keyCopyBtn;
             const txtDownKey = document.getElementById('txtBtnDownloadKey');
@@ -3299,9 +3306,25 @@ localStorage.removeItem('panda_session_token');
 
         window.openKeyCreatedModal = function(keyString, keyInfo) {
             window.latestCreatedKey = keyString;
-            document.getElementById('createdKeyFullText').value = keyString;
+            const fullTextEl = document.getElementById('createdKeyFullText');
+            if (fullTextEl) fullTextEl.value = keyString;
+
             const btnCopy = document.getElementById('btnCopyCreatedKey');
-            if (btnCopy) btnCopy.innerHTML = '<i class="fas fa-copy text-emerald-600"></i> 複製長串金鑰';
+            if (btnCopy) btnCopy.innerHTML = '<i class="fas fa-copy text-emerald-600"></i> <span id="txtBtnCopyKey">複製長串金鑰</span>';
+
+            // 自訂檔案名稱預填
+            const uname = (currentUserData && currentUserData.username) || 'user';
+            const nowStr = new Date().toISOString().slice(0, 10);
+            const fileNameInput = document.getElementById('customKeyFileName');
+            if (fileNameInput) {
+                if (keyInfo && keyInfo.name && keyInfo.name.trim()) {
+                    const cleanName = keyInfo.name.trim().replace(/[\\/:*?"<>|]/g, '_');
+                    fileNameInput.value = `pandakey_${cleanName}_${nowStr}`;
+                } else {
+                    fileNameInput.value = `pandakey_${uname}_${nowStr}`;
+                }
+            }
+
             document.getElementById('keyCreatedModal').classList.remove('hidden');
         };
 
@@ -3311,30 +3334,89 @@ localStorage.removeItem('panda_session_token');
         };
 
         window.copyCreatedKey = function() {
-            if (!window.latestCreatedKey) return;
-            navigator.clipboard.writeText(window.latestCreatedKey).then(() => {
+            const textarea = document.getElementById('createdKeyFullText');
+            const keyData = window.latestCreatedKey || (textarea ? textarea.value.trim() : '');
+            if (!keyData) return showMsg("無金鑰內容可複製", "error");
+
+            function markSuccess() {
                 const btnCopy = document.getElementById('btnCopyCreatedKey');
-                if (btnCopy) btnCopy.innerHTML = '<i class="fas fa-check text-green-600"></i> 已複製到剪貼簿！';
+                if (btnCopy) {
+                    btnCopy.innerHTML = '<i class="fas fa-check text-green-600"></i> <span>已複製到剪貼簿！</span>';
+                    setTimeout(() => {
+                        if (btnCopy) btnCopy.innerHTML = '<i class="fas fa-copy text-emerald-600"></i> <span id="txtBtnCopyKey">複製長串金鑰</span>';
+                    }, 2500);
+                }
                 showMsg("已複製長串金鑰至剪貼簿！", "success");
-            }).catch(() => {
-                showMsg("複製失敗，請手動全選複製", "error");
-            });
+            }
+
+            function fallbackCopy() {
+                try {
+                    if (textarea) {
+                        textarea.focus();
+                        textarea.select();
+                        textarea.setSelectionRange(0, 99999);
+                    }
+                    const ok = document.execCommand('copy');
+                    if (ok) {
+                        markSuccess();
+                        return true;
+                    }
+                } catch (e) {}
+                return false;
+            }
+
+            if (navigator.clipboard && window.isSecureContext && typeof navigator.clipboard.writeText === 'function') {
+                navigator.clipboard.writeText(keyData).then(() => {
+                    markSuccess();
+                }).catch(() => {
+                    if (!fallbackCopy()) {
+                        showMsg("複製失敗，請手動點擊下方文字框全選複製", "error");
+                    }
+                });
+            } else {
+                if (!fallbackCopy()) {
+                    showMsg("複製失敗，請手動點擊下方文字框全選複製", "error");
+                }
+            }
         };
 
         window.downloadCreatedKeyFile = function() {
-            if (!window.latestCreatedKey) return;
-            const blob = new Blob([window.latestCreatedKey], { type: 'text/plain;charset=utf-8' });
+            const textarea = document.getElementById('createdKeyFullText');
+            const keyData = window.latestCreatedKey || (textarea ? textarea.value.trim() : '');
+            if (!keyData) return showMsg("金鑰內容為空，無法下載", "error");
+
+            const blob = new Blob([keyData], { type: 'text/plain;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
+
+            // 取得自訂檔案名稱
             const uname = (currentUserData && currentUserData.username) || 'user';
             const nowStr = new Date().toISOString().slice(0, 10);
-            a.href = url;
-            a.download = `pandakey_${uname}_${nowStr}.pandakey`;
+            const defaultBase = `pandakey_${uname}_${nowStr}`;
+            
+            const fileNameInput = document.getElementById('customKeyFileName');
+            const extSelect = document.getElementById('customKeyFileExt');
+            let chosenName = fileNameInput ? fileNameInput.value.trim() : '';
+            let chosenExt = extSelect ? extSelect.value : '.pandakey';
+
+            if (!chosenName) {
+                chosenName = defaultBase;
+            } else {
+                chosenName = chosenName.replace(/[\\/:*?"<>|]/g, '_');
+            }
+
+            const lower = chosenName.toLowerCase();
+            if (lower.endsWith('.pandakey') || lower.endsWith('.txt') || lower.endsWith('.key') || lower.endsWith('.json')) {
+                a.download = chosenName;
+            } else {
+                a.download = chosenName + chosenExt;
+            }
+
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
-            showMsg("金鑰檔案下載完成！", "success");
+            showMsg(`金鑰檔案已下載: ${a.download}`, "success");
         };
 
         window.cachedAccessKeys = [];
@@ -3454,17 +3536,36 @@ localStorage.removeItem('panda_session_token');
             const file = input.files[0];
             const reader = new FileReader();
             reader.onload = function(e) {
-                const content = (e.target.result || '').trim();
+                let content = (e.target.result || '').trim();
                 if (!content) return showMsg("上傳的金鑰檔案內容為空", "error");
-                document.getElementById('keyLoginInput').value = content;
-                document.getElementById('keyFileNameText').innerText = file.name;
-                document.getElementById('keyFileNotice').classList.remove('hidden');
+
+                // 智慧相容：若為 JSON 格式，提取 key 欄位；若有外層引號自動剔除
+                try {
+                    if (content.startsWith('{') && content.endsWith('}')) {
+                        const parsed = JSON.parse(content);
+                        if (parsed.key) content = parsed.key.trim();
+                        else if (parsed.passkey) content = parsed.passkey.trim();
+                        else if (parsed.token) content = parsed.token.trim();
+                    }
+                } catch(parseErr) {}
+
+                content = content.replace(/^["']|["']$/g, '').trim();
+
+                const keyInput = document.getElementById('keyLoginInput');
+                if (keyInput) keyInput.value = content;
+                
+                const nameText = document.getElementById('keyFileNameText');
+                if (nameText) nameText.innerText = file.name;
+                
+                const notice = document.getElementById('keyFileNotice');
+                if (notice) notice.classList.remove('hidden');
+                
                 showMsg(`已讀取金鑰檔案: ${file.name}，可直接點擊登入`, "info");
             };
             reader.onerror = function() {
-                showMsg("讀取檔案失敗", "error");
+                showMsg("讀取檔案失敗，請檢查檔案權限或重試", "error");
             };
-            reader.readAsText(file);
+            reader.readAsText(file, "UTF-8");
         };
 
         window.clearKeyFileInput = function() {
@@ -3493,6 +3594,43 @@ localStorage.removeItem('panda_session_token');
             showMsg("通行金鑰校驗中...", "info");
             socket.emit('keyLogin', { key: rawKey });
         };
+
+        // 通行金鑰拖曳上傳支援 (Drag and Drop)
+        (function() {
+            function setupKeyDropZone() {
+                const panel = document.getElementById('loginKeyPanel');
+                if (!panel) return;
+
+                ['dragenter', 'dragover'].forEach(eventName => {
+                    panel.addEventListener(eventName, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        panel.classList.add('ring-2', 'ring-emerald-500', 'bg-emerald-100/40');
+                    }, false);
+                });
+
+                ['dragleave', 'drop'].forEach(eventName => {
+                    panel.addEventListener(eventName, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        panel.classList.remove('ring-2', 'ring-emerald-500', 'bg-emerald-100/40');
+                    }, false);
+                });
+
+                panel.addEventListener('drop', (e) => {
+                    const dt = e.dataTransfer;
+                    if (dt && dt.files && dt.files.length > 0) {
+                        const fakeInput = { files: dt.files };
+                        handleKeyFileSelect(fakeInput);
+                    }
+                }, false);
+            }
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', setupKeyDropZone);
+            } else {
+                setupKeyDropZone();
+            }
+        })();
 
         window.handleGoogleLogin = async function() {
 
@@ -3934,7 +4072,7 @@ window.startFallbackSecurityCheck = function() {
             <h3 id="createKeyModalTitle" class="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
                 <i class="fas fa-key text-emerald-600"></i> 生成全新通行金鑰 (Key)
             </h3>
-            <button type="button" onclick="closeCreateKeyModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold p-1">✕</button>
+            <button type="button" onclick="closeCreateKeyModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold p-1"><i class="fas fa-times"></i></button>
         </div>
 
         <p id="createKeyModalDesc" class="text-xs text-slate-500 mb-4 leading-relaxed">
@@ -4053,11 +4191,29 @@ window.startFallbackSecurityCheck = function() {
             <textarea id="createdKeyFullText" readonly class="w-full text-xs font-mono p-3 bg-slate-50 border border-slate-200 rounded-xl h-24 select-all outline-none resize-none break-all text-slate-700 shadow-inner leading-relaxed"></textarea>
         </div>
 
+        <!-- 自訂檔案名稱欄位 -->
+        <div class="space-y-1.5 text-left">
+            <label class="block text-xs font-bold text-slate-700 flex items-center justify-between">
+                <span class="flex items-center gap-1.5">
+                    <i class="fas fa-file-signature text-emerald-600"></i> <span id="lblCustomKeyFileName">自訂金鑰檔案名稱：</span>
+                </span>
+                <span class="text-[11px] text-slate-400 font-normal">留空自動採用預設</span>
+            </label>
+            <div class="flex items-center gap-2">
+                <input type="text" id="customKeyFileName" class="w-full text-xs font-mono px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800 transition" placeholder="例如：我的筆電金鑰 或 自訂名稱">
+                <select id="customKeyFileExt" class="text-xs font-mono font-bold px-2 py-2.5 bg-slate-100 border border-slate-300 rounded-xl outline-none text-slate-700">
+                    <option value=".pandakey">.pandakey</option>
+                    <option value=".txt">.txt</option>
+                    <option value=".key">.key</option>
+                </select>
+            </div>
+        </div>
+
         <div class="flex flex-col sm:flex-row gap-2.5">
-            <button type="button" onclick="copyCreatedKey()" id="btnCopyCreatedKey" class="w-full sm:w-1/2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold py-2.5 px-3 rounded-xl transition flex items-center justify-center gap-1.5 text-xs shadow-sm">
+            <button type="button" onclick="copyCreatedKey()" id="btnCopyCreatedKey" class="w-full sm:w-1/2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold py-2.5 px-3 rounded-xl transition flex items-center justify-center gap-1.5 text-xs shadow-sm cursor-pointer">
                 <i class="fas fa-copy text-emerald-600"></i> <span id="txtBtnCopyKey">複製長串金鑰</span>
             </button>
-            <button type="button" onclick="downloadCreatedKeyFile()" id="btnDownloadCreatedKey" class="w-full sm:w-1/2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-3 rounded-xl transition flex items-center justify-center gap-1.5 text-xs shadow-md">
+            <button type="button" onclick="downloadCreatedKeyFile()" id="btnDownloadCreatedKey" class="w-full sm:w-1/2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-3 rounded-xl transition flex items-center justify-center gap-1.5 text-xs shadow-md cursor-pointer">
                 <i class="fas fa-download"></i> <span id="txtBtnDownloadKey">下載金鑰檔案</span>
             </button>
         </div>
