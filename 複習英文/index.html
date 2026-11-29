@@ -22,6 +22,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>英文單字閃卡</title>
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet" />
+    <script src="../custom_ui.js"></script>
     <style>.material-symbols-outlined { vertical-align: middle; }
         /* 歷史作答紀錄卡片樣式 */
         .history-item-card {
@@ -38,6 +39,43 @@
             border-color: #ffb74d;
             transform: translateY(-2px);
             box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+
+        /* 課別選取與篩選樣式 */
+        .btn-select-lesson {
+            background: #4a148c;
+            color: #fff;
+            border: 1px solid #7b1fa2;
+            border-radius: 6px;
+            padding: 4px 10px;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .btn-select-lesson:hover {
+            background: #9c27b0;
+            border-color: #ba68c8;
+        }
+        .history-filter-btn {
+            background: #2a2a2a;
+            color: #aaa;
+            border: 1px solid #444;
+            border-radius: 20px;
+            padding: 5px 14px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .history-filter-btn.active, .history-filter-btn:hover {
+            background: #00838f;
+            color: #fff;
+            border-color: #80deea;
+        }
+        .lesson-chip {
+            display: inline-block;
+            vertical-align: middle;
         }
 
         /* 詞性快選標籤 */
@@ -848,15 +886,65 @@
         </div>
     </div>
 
+    <!-- 隨時可查看的完整作答紀錄 Modal -->
+    <div id="globalHistoryModal" class="modal-overlay hidden" style="z-index: 99990; overflow-y: auto; padding: 20px 10px;">
+        <div class="modal-box" style="max-width: 980px; width: 96%; max-height: 90vh; overflow-y: auto; background: #1a1a1a; border: 2px solid #00acc1; border-radius: 16px; padding: 25px 20px; text-align: left; box-shadow: 0 10px 35px rgba(0,0,0,0.85);">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #333; padding-bottom: 12px; margin-bottom: 15px;">
+                <h3 style="margin: 0; color: #80deea; font-size: 1.35em; display: flex; align-items: center; gap: 8px;">
+                    <span class="material-symbols-outlined" style="color: #00acc1;">history</span> 作答紀錄總覽 (隨時可查看)
+                </h3>
+                <button type="button" onclick="closeGlobalHistoryModal()" style="background: #e53935; color: white; border: none; border-radius: 8px; padding: 6px 14px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                    <span class="material-symbols-outlined" style="font-size: 18px;">close</span> 關閉
+                </button>
+            </div>
+            
+            <!-- 目前進行中即時作答狀態 (如果有) -->
+            <div id="globalLiveSessionCard" style="display: none; background: #263238; border: 1px solid #00838f; border-radius: 10px; padding: 12px 16px; margin-bottom: 16px;">
+                <!-- 動態注入當前進行中作答進度 -->
+            </div>
+
+            <!-- 模式篩選切換按鈕 -->
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; align-items: center; justify-content: space-between;">
+                <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                    <button type="button" class="history-filter-btn active" data-filter="all" onclick="filterGlobalHistory('all')">全部紀錄</button>
+                    <button type="button" class="history-filter-btn" data-filter="practice" onclick="filterGlobalHistory('practice')">練習模式</button>
+                    <button type="button" class="history-filter-btn" data-filter="spell" onclick="filterGlobalHistory('spell')">填空遊戲</button>
+                    <button type="button" class="history-filter-btn" data-filter="exam" onclick="filterGlobalHistory('exam')">模擬考</button>
+                </div>
+                <button type="button" onclick="clearAllHistoryConfirm()" style="background: #b71c1c; color: white; border: none; border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                    <span class="material-symbols-outlined" style="font-size: 15px;">delete_forever</span> 清空紀錄
+                </button>
+            </div>
+
+            <!-- 歷史紀錄列表 -->
+            <div id="globalHistoryListContainer" style="max-height: 60vh; overflow-y: auto; padding-right: 5px;">
+                <!-- 動態注入歷史作答清單 -->
+            </div>
+        </div>
+    </div>
+
     <button class="btn-fullscreen" onclick="toggleFullScreen()" title="全螢幕切換"><span class="material-symbols-outlined">fullscreen</span></button>
 
     <h1><span class="material-symbols-outlined" style="color: #FFD700;">star</span> 英文單字閃卡遊戲 <span class="material-symbols-outlined" style="color: #FFD700;">star</span></h1>
     
-    <!-- 統一登入 SSO 面板 -->
-    <div id="authContainer" style="display: flex; justify-content: flex-end; align-items: center; max-width: 1200px; margin: 0 auto 10px auto;">
-        <button class="sso-login-btn" onclick="window.location.href='https://pandapanda6666.github.io/login-hub/?require=1&from=' + encodeURIComponent(window.location.href)" style="background: #2e7d32; color: white; padding: 6px 16px; border-radius: 20px; font-weight: bold; font-size: 14px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-            <span class="material-symbols-outlined" style="font-size: 18px;">login</span> 登入 / 註冊
-        </button>
+    <!-- 頂端功能列：儲存狀態、作答紀錄與統一登入 SSO 面板 -->
+    <div id="topAppBar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; max-width: 1200px; margin: 0 auto 12px auto; padding: 4px 8px;">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <!-- 儲存狀態指示 (雲端儲存 / 本地儲存) -->
+            <div id="storageStatusBadge" style="display: inline-flex; align-items: center; gap: 6px; background: rgba(255, 255, 255, 0.08); color: #ffb74d; padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: bold; border: 1px solid #e65100; user-select: none;" title="未登入訪客模式，所有單字庫、組合與紀錄僅保存在此裝置瀏覽器中。登入後可同步至雲端帳號">
+                <span class="material-symbols-outlined" style="font-size: 17px; color: #ffa726;">hard_drive</span> 儲存模式：本地儲存
+            </div>
+            <!-- 隨時可點擊查看的完整歷史作答紀錄按鈕 -->
+            <button id="btnOpenGlobalHistory" type="button" onclick="openGlobalHistoryModal()" style="background: #00838f; color: white; border: none; border-radius: 20px; padding: 6px 16px; font-size: 13px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: transform 0.15s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
+                <span class="material-symbols-outlined" style="font-size: 17px;">history</span> 作答紀錄
+            </button>
+        </div>
+        
+        <div id="authContainer" style="display: flex; align-items: center;">
+            <button class="sso-login-btn" onclick="window.location.href = getLoginHubUrl('login')" style="background: #2e7d32; color: white; padding: 6px 16px; border-radius: 20px; font-weight: bold; font-size: 14px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                <span class="material-symbols-outlined" style="font-size: 18px;">login</span> 登入 / 註冊
+            </button>
+        </div>
     </div>
     
     <!-- 設定區域 -->
@@ -872,7 +960,8 @@
             <span class="material-symbols-outlined" style="vertical-align: middle;">history</span> 歷史版本：
             <select onchange="if(this.value) window.location.href='?v='+this.value" style="padding: 5px; border-radius: 5px; background: #34495e; color: white; border: 1px solid #7f8c8d; font-size: 14px;">
                 <option value="">選擇版本...</option>
-                <option value="36">版本 36 (最新)</option>
+                <option value="37">版本 37 (最新)</option>
+                <option value="36">版本 36</option>
                 <option value="35">版本 35</option>
                 <option value="34">版本 34</option>
                 <option value="33">版本 33</option>
@@ -921,18 +1010,43 @@
 
     <!-- 頁籤 1: 單字庫 -->
     <div id="view-add" class="container">
-        <div style="background-color: #311b3b; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
-            <h3 style="margin-top: 0; color: #ce93d8;"><span class="material-symbols-outlined">library_books</span> 載入南一國一上單字庫</h3>
-            <select id="naniLessonSelect" style="padding: 8px 5px; font-size: 1.1em; margin-bottom: 10px;">
-                <option value="L1">第一課 (Lesson 1)</option>
-                <option value="L2">第二課 (Lesson 2)</option>
-                <option value="L3">第三課 (Lesson 3)</option>
-                <option value="L4">第四課 (Lesson 4)</option>
-                <option value="L5">第五課 (Lesson 5)</option>
-                <option value="L6">第六課 (Lesson 6)</option>
-                <option value="ALL">全部載入 (L1 ~ L6)</option>
-            </select><br>
-            <button onclick="importNaniData()" style="background-color: #9C27B0; font-size: 1.1em; width: 80%; max-width: 300px;"><span class="material-symbols-outlined">download</span> 載入所選單字 (含真人發音)</button>
+        <div style="background-color: #311b3b; padding: 16px; border-radius: 10px; margin-bottom: 20px; border: 1px solid #4a148c;">
+            <h3 style="margin-top: 0; color: #ce93d8; display: flex; align-items: center; gap: 8px;">
+                <span class="material-symbols-outlined">library_books</span> 載入南一國一上單字庫 (可一次多選，累加新增)
+            </h3>
+            <div style="color: #bbb; font-size: 0.9em; margin-bottom: 10px;">請勾選欲載入的一或多個課別，系統將以「新增」方式加入現有單字清單，不會覆蓋原有單字：</div>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; justify-content: center; align-items: center;">
+                <label style="cursor: pointer; background: #4a148c; padding: 7px 14px; border-radius: 8px; font-weight: bold; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; user-select: none;">
+                    <input type="checkbox" class="nani-lesson-cb" value="L1" checked style="transform: scale(1.2);"> 第一課 (L1)
+                </label>
+                <label style="cursor: pointer; background: #4a148c; padding: 7px 14px; border-radius: 8px; font-weight: bold; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; user-select: none;">
+                    <input type="checkbox" class="nani-lesson-cb" value="L2" style="transform: scale(1.2);"> 第二課 (L2)
+                </label>
+                <label style="cursor: pointer; background: #4a148c; padding: 7px 14px; border-radius: 8px; font-weight: bold; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; user-select: none;">
+                    <input type="checkbox" class="nani-lesson-cb" value="L3" style="transform: scale(1.2);"> 第三課 (L3)
+                </label>
+                <label style="cursor: pointer; background: #4a148c; padding: 7px 14px; border-radius: 8px; font-weight: bold; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; user-select: none;">
+                    <input type="checkbox" class="nani-lesson-cb" value="L4" style="transform: scale(1.2);"> 第四課 (L4)
+                </label>
+                <label style="cursor: pointer; background: #4a148c; padding: 7px 14px; border-radius: 8px; font-weight: bold; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; user-select: none;">
+                    <input type="checkbox" class="nani-lesson-cb" value="L5" style="transform: scale(1.2);"> 第五課 (L5)
+                </label>
+                <label style="cursor: pointer; background: #4a148c; padding: 7px 14px; border-radius: 8px; font-weight: bold; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; user-select: none;">
+                    <input type="checkbox" class="nani-lesson-cb" value="L6" style="transform: scale(1.2);"> 第六課 (L6)
+                </label>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; margin-bottom: 14px;">
+                <button type="button" onclick="selectAllNaniLessons(true)" style="background: #7b1fa2; color: white; border: none; padding: 5px 14px; font-size: 13px; border-radius: 6px; cursor: pointer;">全選課別</button>
+                <button type="button" onclick="selectAllNaniLessons(false)" style="background: #455a64; color: white; border: none; padding: 5px 14px; font-size: 13px; border-radius: 6px; cursor: pointer;">取消全選</button>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center;">
+                <button onclick="importNaniData()" style="background-color: #9C27B0; font-size: 1.05em; padding: 10px 24px; border-radius: 25px; border: none; color: white; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-weight: bold; box-shadow: 0 4px 10px rgba(0,0,0,0.3);">
+                    <span class="material-symbols-outlined">add_circle</span> 新增載入所選單字 (累加至清單)
+                </button>
+                <button onclick="clearAllWordsConfirm()" style="background-color: #ad1457; font-size: 0.95em; padding: 8px 18px; border-radius: 20px; border: none; color: white; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                    <span class="material-symbols-outlined" style="font-size: 18px;">delete_sweep</span> 清空現有單字
+                </button>
+            </div>
         </div>
 
         <!-- 單字組合與設定檔管理 -->
@@ -966,8 +1080,33 @@
         </div>
 
         <div class="list-view">
-            <div style="margin-bottom: 10px;"><button onclick="deleteSelectedWords()" style="background-color: #d32f2f;"><span class="material-symbols-outlined">delete</span> 刪除所選單字</button>&nbsp;&nbsp;<label><input type="checkbox" id="selectAllCheckbox" onclick="toggleSelectAll()"> 全選</label></div>
-            <h3>單字列表 (共 <span id="wordCount">0</span> 個)</h3>
+            <div style="background: #1e1e1e; padding: 12px 16px; border-radius: 8px; margin-bottom: 14px; border: 1px solid #333;">
+                <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+                    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                        <label style="cursor: pointer; font-weight: bold; display: flex; align-items: center; gap: 6px; user-select: none;">
+                            <input type="checkbox" id="selectAllCheckbox" onclick="toggleSelectAll()" style="transform: scale(1.3);"> 全選所有單字
+                        </label>
+                        <button onclick="deleteSelectedWords()" style="background-color: #d32f2f; color: white; border: none; padding: 6px 14px; font-size: 13px; font-weight: bold; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                            <span class="material-symbols-outlined" style="font-size: 16px;">delete</span> 刪除所選單字
+                        </button>
+                    </div>
+                    <span style="color: #aaa; font-size: 0.95em;">單字總數：<strong id="wordCount" style="color: #64b5f6; font-size: 1.15em;">0</strong> 個</span>
+                </div>
+                <!-- 一鍵選取整課工具列 -->
+                <div style="border-top: 1px solid #333; padding-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                    <span style="font-size: 13px; color: #ffb74d; font-weight: bold; display: inline-flex; align-items: center; gap: 4px;">
+                        <span class="material-symbols-outlined" style="font-size: 16px;">checklist</span> 一鍵選取整課：
+                    </span>
+                    <button type="button" class="btn-select-lesson" onclick="selectWordsByLesson('L1')">第一課</button>
+                    <button type="button" class="btn-select-lesson" onclick="selectWordsByLesson('L2')">第二課</button>
+                    <button type="button" class="btn-select-lesson" onclick="selectWordsByLesson('L3')">第三課</button>
+                    <button type="button" class="btn-select-lesson" onclick="selectWordsByLesson('L4')">第四課</button>
+                    <button type="button" class="btn-select-lesson" onclick="selectWordsByLesson('L5')">第五課</button>
+                    <button type="button" class="btn-select-lesson" onclick="selectWordsByLesson('L6')">第六課</button>
+                    <button type="button" class="btn-select-lesson" onclick="selectWordsByLesson('custom')">自訂單字</button>
+                    <button type="button" class="btn-select-lesson" onclick="unselectAllWords()" style="background: #424242;">取消選取</button>
+                </div>
+            </div>
             <div id="wordList"></div>
         </div>
     </div>
@@ -1735,76 +1874,228 @@
             window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
         }
         
-        // ------------------ 載入南一單字功能 ------------------
+        // ------------------ 載入南一單字功能 (多課載入、新增不取代、依課選取) ------------------
+        function selectAllNaniLessons(checked) {
+            const cbs = document.querySelectorAll('.nani-lesson-cb');
+            cbs.forEach(cb => cb.checked = !!checked);
+        }
+
+        function clearAllWordsConfirm() {
+            if (words.length === 0) {
+                showCustomAlert('目前單字清單已經是空的！');
+                return;
+            }
+            showCustomConfirm(`確定要清空目前清單中的全部 ${words.length} 個單字嗎？此動作無法復原。`, function() {
+                words = [];
+                practiceWords = [];
+                saveWords();
+                showCustomAlert('已清空所有單字清單。');
+            });
+        }
+
         function importNaniData() {
             if (typeof naniData === 'undefined') {
-                showCustomAlert("Error");
+                showCustomAlert("找不到南一單字庫檔案 (nani_data.js)！");
                 return;
             }
             
-            const selected = document.getElementById('naniLessonSelect').value;
-            let targetWords = [];
-            
-            if (selected === 'ALL') {
-                Object.values(naniData).forEach(lessonList => {
-                    targetWords = targetWords.concat(lessonList);
-                });
-            } else {
-                targetWords = naniData[selected] || [];
+            const checkedBoxes = Array.from(document.querySelectorAll('.nani-lesson-cb:checked'));
+            if (checkedBoxes.length === 0) {
+                showCustomAlert('請先勾選至少一個要載入的課別！');
+                return;
             }
             
-            if (targetWords.length === 0) {
-                showCustomAlert('選擇的課程沒有找到單字！');
+            let addedCount = 0;
+            let skippedCount = 0;
+            const existingKeys = new Set(words.map(w => `${(w.word || '').trim().toLowerCase()}__${(w.lesson || '')}`));
+
+            checkedBoxes.forEach(cb => {
+                const lessonKey = cb.value;
+                const lessonList = naniData[lessonKey] || [];
+                lessonList.forEach(item => {
+                    const wordKey = `${(item.word || '').trim().toLowerCase()}__${lessonKey}`;
+                    if (!existingKeys.has(wordKey)) {
+                        words.push({
+                            ...item,
+                            lesson: lessonKey
+                        });
+                        existingKeys.add(wordKey);
+                        addedCount++;
+                    } else {
+                        skippedCount++;
+                    }
+                });
+            });
+
+            if (addedCount === 0 && skippedCount > 0) {
+                showCustomAlert(`所選課別的單字已全部存在於清單中 (共 ${skippedCount} 個重複，未重複新增)。目前單字總數：${words.length} 個。`);
                 return;
             }
 
-            // 直接替換目前的單字清單
-            words = [...targetWords];
-            saveWords();
             practiceWords = [...words];
-            
-            // 切換到練習模式或重新整理畫面
+            saveWords();
             updateWordList();
-            showCustomAlert(`<span class="material-symbols-outlined">celebration</span> 成功載入 ${words.length} 個單字與真人發音！`);
+            
+            let msg = `<span class="material-symbols-outlined">add_circle</span> 成功新增 ${addedCount} 個單字！目前單字庫共 ${words.length} 個。`;
+            if (skippedCount > 0) {
+                msg += `<br><span style="font-size:0.85em; color:#aaa;">(已略過 ${skippedCount} 個清單中已存在的單字)</span>`;
+            }
+            showCustomAlert(msg);
         }
 
         // ------------------ 新增單字與列表功能 ------------------
         function saveWords() {
             localStorage.setItem('english_flashcards_data', JSON.stringify(words));
             updateWordList();
-            if (typeof saveCloudData === 'function') {
+            if (typeof saveAppData === 'function') {
+                saveAppData('更新了單字清單');
+            } else if (typeof saveCloudData === 'function') {
                 saveCloudData('更新了單字清單');
             }
         }
 
+        const LESSON_NAMES = {
+            'L1': '第一課 (Lesson 1)',
+            'L2': '第二課 (Lesson 2)',
+            'L3': '第三課 (Lesson 3)',
+            'L4': '第四課 (Lesson 4)',
+            'L5': '第五課 (Lesson 5)',
+            'L6': '第六課 (Lesson 6)',
+            'custom': '自訂單字'
+        };
+
         function updateWordList() {
             const list = document.getElementById('wordList');
-            document.getElementById('wordCount').textContent = words.length;
+            if (!list) return;
+            const countEl = document.getElementById('wordCount');
+            if (countEl) countEl.textContent = words.length;
             list.innerHTML = '';
             
+            if (words.length === 0) {
+                list.innerHTML = '<div style="color: #888; text-align: center; padding: 25px;">目前沒有單字，請由上方「載入南一國一上單字庫」或「新增自訂單字」！</div>';
+                updatePracticeView();
+                return;
+            }
+
+            // 依課別分組 (L1 ~ L6 與 自訂單字)
+            const groups = {};
             words.forEach((item, index) => {
-                const escapedWord = item.word.replace(/'/g, "\\'");
-                const div = document.createElement('div');
-                div.className = 'list-item';
-                div.innerHTML = `
-                    <span style="flex: 1; display: flex; align-items: center; gap: 10px;">
-                        <input type="checkbox" class="word-checkbox" data-index="${index}" style="transform: scale(1.5); margin-right: 15px;">
-                        <button class="speak-btn-small" onclick="speakText('${escapedWord}')" title="發音"><span class="material-symbols-outlined">volume_up</span></button>
-                        <span>
-                            <strong style="color: #2196F3; font-size: 1.1em;">${item.word}</strong> 
-                            <span style="color: #888; font-size: 0.9em;">(${item.pos})</span> 
-                            - ${item.translation}
-                        </span>
+                const l = item.lesson || 'custom';
+                if (!groups[l]) groups[l] = [];
+                groups[l].push({ item, index });
+            });
+
+            // 課別順序
+            const orderedKeys = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'custom'];
+            // 加上其他可能未知的課別
+            Object.keys(groups).forEach(k => {
+                if (!orderedKeys.includes(k)) orderedKeys.push(k);
+            });
+
+            orderedKeys.forEach(lKey => {
+                const groupItems = groups[lKey];
+                if (!groupItems || groupItems.length === 0) return;
+
+                const lTitle = LESSON_NAMES[lKey] || (lKey === 'custom' ? '自訂單字' : `課別 ${lKey}`);
+                
+                // 課別分組標題列 (含全選本課按鈕)
+                const headerDiv = document.createElement('div');
+                headerDiv.className = 'lesson-group-header';
+                headerDiv.style.cssText = 'background: #251b30; border: 1px solid #4a148c; border-radius: 6px; padding: 8px 12px; margin: 16px 0 8px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;';
+                headerDiv.innerHTML = `
+                    <span style="font-weight: bold; color: #ce93d8; font-size: 14px; display: inline-flex; align-items: center; gap: 6px;">
+                        <span class="material-symbols-outlined" style="font-size: 18px; color: #ba68c8;">auto_stories</span> ${lTitle} (共 ${groupItems.length} 個單字)
                     </span>
-                    
+                    <div style="display: flex; gap: 6px;">
+                        <button type="button" onclick="selectWordsByLesson('${lKey}')" style="background: #7b1fa2; color: white; border: none; border-radius: 4px; padding: 4px 10px; font-size: 12px; cursor: pointer; font-weight: bold;">全選本課</button>
+                        <button type="button" onclick="deselectWordsByLesson('${lKey}')" style="background: #37474f; color: #cfd8dc; border: none; border-radius: 4px; padding: 4px 10px; font-size: 12px; cursor: pointer;">取消</button>
+                    </div>
                 `;
-                list.appendChild(div);
+                list.appendChild(headerDiv);
+
+                // 課別下的單字項目
+                groupItems.forEach(({ item, index }) => {
+                    const escapedWord = (item.word || '').replace(/'/g, "\\'");
+                    const lessonBadge = item.lesson ? `<span class="lesson-chip" style="background: #4a148c; color: #e1bee7; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; margin-right: 6px;">第${item.lesson.replace('L','')}課</span>` : `<span class="lesson-chip" style="background: #37474f; color: #b0bec5; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; margin-right: 6px;">自訂</span>`;
+
+                    const div = document.createElement('div');
+                    div.className = 'list-item';
+                    div.innerHTML = `
+                        <span style="flex: 1; display: flex; align-items: center; gap: 10px;">
+                            <input type="checkbox" class="word-checkbox" data-index="${index}" data-lesson="${item.lesson || 'custom'}" onchange="updateSelectAllCheckboxState()" style="transform: scale(1.4); margin-right: 12px;">
+                            <button class="speak-btn-small" onclick="speakText('${escapedWord}')" title="發音"><span class="material-symbols-outlined">volume_up</span></button>
+                            <span>
+                                ${lessonBadge}
+                                <strong style="color: #2196F3; font-size: 1.1em;">${item.word}</strong> 
+                                <span style="color: #888; font-size: 0.9em;">(${item.pos || ''})</span> 
+                                - ${item.translation || ''}
+                            </span>
+                        </span>
+                    `;
+                    list.appendChild(div);
+                });
             });
             
+            updateSelectAllCheckboxState();
             updatePracticeView();
         }
 
-        
+        // 依課別一鍵選取/取消選取
+        function selectWordsByLesson(targetLesson) {
+            const checkboxes = document.querySelectorAll('.word-checkbox');
+            let matched = 0;
+            checkboxes.forEach(cb => {
+                const l = cb.getAttribute('data-lesson');
+                if (targetLesson === 'all') {
+                    cb.checked = true;
+                    matched++;
+                } else if (targetLesson === 'custom') {
+                    if (l === 'custom' || !l) {
+                        cb.checked = true;
+                        matched++;
+                    }
+                } else if (l === targetLesson) {
+                    cb.checked = true;
+                    matched++;
+                }
+            });
+            if (matched === 0) {
+                showCustomAlert(`目前清單中沒有 ${targetLesson === 'custom' ? '自訂單字' : (LESSON_NAMES[targetLesson] || targetLesson)} 的單字！`);
+            } else {
+                updateSelectAllCheckboxState();
+            }
+        }
+
+        function deselectWordsByLesson(targetLesson) {
+            const checkboxes = document.querySelectorAll('.word-checkbox');
+            checkboxes.forEach(cb => {
+                const l = cb.getAttribute('data-lesson');
+                if (targetLesson === 'all') {
+                    cb.checked = false;
+                } else if (targetLesson === 'custom') {
+                    if (l === 'custom' || !l) cb.checked = false;
+                } else if (l === targetLesson) {
+                    cb.checked = false;
+                }
+            });
+            updateSelectAllCheckboxState();
+        }
+
+        function unselectAllWords() {
+            const checkboxes = document.querySelectorAll('.word-checkbox');
+            checkboxes.forEach(cb => cb.checked = false);
+            updateSelectAllCheckboxState();
+        }
+
+        function updateSelectAllCheckboxState() {
+            const checkboxes = document.querySelectorAll('.word-checkbox');
+            const checked = document.querySelectorAll('.word-checkbox:checked');
+            const selAll = document.getElementById('selectAllCheckbox');
+            if (selAll) {
+                selAll.checked = (checkboxes.length > 0 && checkboxes.length === checked.length);
+            }
+        }
+
         function addCustomWord() {
             const w = document.getElementById('customWord').value.trim();
             const p = document.getElementById('customPos').value.trim();
@@ -1815,7 +2106,7 @@
                 showCustomAlert('英文單字與中文翻譯為必填喔！');
                 return;
             }
-            words.push({ word: w, pos: p || 'other', translation: t, image: img || null, audio: null });
+            words.push({ word: w, pos: p || 'other', translation: t, image: img || null, audio: null, lesson: 'custom' });
             practiceWords = [...words];
             saveWords();
             
@@ -2505,14 +2796,27 @@
                 });
             }
             
-            // 儲存歷史紀錄
+            // 儲存歷史紀錄 (包含完整題目明細與 ID，點擊可隨時查看結束畫面)
             let hist = JSON.parse(localStorage.getItem('spellHistory') || '[]');
-            hist.push({ date: new Date().toLocaleString(), score: spellScore, record: spellCurrentRecord });
+            let recordEntry = {
+                id: 'spell_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                date: new Date().toLocaleString(),
+                score: spellScore,
+                totalAnswered: spellCurrentRecord.length,
+                correctCount: spellCurrentRecord.filter(r => r.isRight).length,
+                errorCount: spellCurrentRecord.filter(r => !r.isRight).length,
+                record: spellCurrentRecord
+            };
+            hist.push(recordEntry);
             localStorage.setItem('spellHistory', JSON.stringify(hist));
             
             renderSpellHistory();
+            if (typeof saveAppData === 'function') {
+                saveAppData(`完成了填空遊戲測驗，得分：${spellScore}分`);
+            }
             
-            playVictorySound();
+            if (spellScore >= 60) playVictorySound();
+            else playFailureSound();
         }
 
         function quitSpellGame() {
@@ -2991,19 +3295,80 @@
         let socket = null;
         let currentUser = null;
 
+        // 登入中心智慧動態導向解析器 (相容新版伺服器、Vercel新網站與GitHub舊網站網域)
+        function getLoginHubUrl(action) {
+            try {
+                const target = new URL('../login-hub/', window.location.href);
+                if (action === 'editProfile' || action === 'settings') {
+                    target.searchParams.set('action', 'editProfile');
+                } else if (action === 'reportIssue') {
+                    target.searchParams.set('action', 'reportIssue');
+                } else {
+                    target.searchParams.set('require', '1');
+                }
+                target.searchParams.set('from', window.location.href);
+                return target.href;
+            } catch (e) {
+                let actPart = (action === 'editProfile') ? 'action=editProfile&' : ((action === 'reportIssue') ? 'action=reportIssue&' : 'require=1&');
+                return `https://pandapanda6666.github.io/login-hub/?${actPart}from=` + encodeURIComponent(window.location.href);
+            }
+        }
+
+        // 儲存狀態指示更新 (顯示目前是雲端儲存還是本地儲存)
+        function updateStorageStatusUI(isCloud) {
+            const badge = document.getElementById('storageStatusBadge');
+            if (!badge) return;
+            if (isCloud) {
+                badge.style.background = 'rgba(46, 125, 50, 0.25)';
+                badge.style.color = '#81c784';
+                badge.style.borderColor = '#2e7d32';
+                badge.innerHTML = `<span class="material-symbols-outlined" style="font-size: 16px; color: #4caf50;">cloud_done</span> 儲存模式：雲端儲存`;
+                badge.title = '已登入專屬帳號！所有單字庫、自訂組合、歷史作答紀錄與設定均即時自動同步至伺服器雲端空間。';
+            } else {
+                badge.style.background = 'rgba(255, 255, 255, 0.08)';
+                badge.style.color = '#ffb74d';
+                badge.style.borderColor = '#e65100';
+                badge.innerHTML = `<span class="material-symbols-outlined" style="font-size: 16px; color: #ffa726;">hard_drive</span> 儲存模式：本地儲存`;
+                badge.title = '未登入訪客模式，所有單字庫、組合與紀錄僅保存在此瀏覽器本地。登入後將自動同步至雲端帳號！';
+            }
+        }
+
+        async function fetchServerUrl() {
+            const urlsToTry = [
+                '../login-hub/server_url.txt?t=' + Date.now(),
+                'https://pandapandaai.vercel.app/login-hub/server_url.txt?t=' + Date.now(),
+                'https://pandapanda6666.github.io/login-hub/server_url.txt?t=' + Date.now()
+            ];
+            for (const u of urlsToTry) {
+                try {
+                    const res = await fetch(u);
+                    if (res.ok) {
+                        const text = (await res.text()).trim();
+                        if (text) {
+                            const decoded = atob(text.split('').reverse().join(''));
+                            if (decoded && decoded.startsWith('http')) return decoded;
+                        }
+                    }
+                } catch (e) {}
+            }
+            return 'https://tile-amber-unit.ngrok-free.dev';
+        }
+
         async function initNetwork() {
             let sUrl = '';
             const params = new URLSearchParams(window.location.search);
             if (params.get('server')) {
                 sUrl = decodeURIComponent(params.get('server'));
             } else {
-                try {
-                    const res = await fetch('https://pandapanda6666.github.io/login-hub/server_url.txt');
-                    if (!res.ok) throw new Error('Fetch err');
-                    const text = await res.text();
-                    sUrl = atob(text.trim().split('').reverse().join(''));
-                } catch(e) {
-                    sUrl = 'https://tile-amber-unit.ngrok-free.dev';
+                sUrl = await fetchServerUrl();
+            }
+
+            // 檢查 URL 或本地是否有 Token
+            const token = params.get('token') || localStorage.getItem('panda_session_token');
+            if (token) {
+                const authContainer = document.getElementById('authContainer');
+                if (authContainer) {
+                    authContainer.innerHTML = `<span style="font-size: 13px; color: #81c784; font-weight: bold; display: inline-flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined" style="font-size: 16px;">sync</span> 正在驗證登入身分...</span>`;
                 }
             }
 
@@ -3016,7 +3381,6 @@
                         socket.emit('initClientInfo', { location: '未知地點', device: navigator.userAgent });
                         socket.emit('joinGameRoom', { room: appId, characterData: {} });
                         checkLogin();
-                        loadCloudData();
                     });
 
                     socket.on('loginResult', (data) => {
@@ -3025,27 +3389,42 @@
                             if (data.token) {
                                 localStorage.setItem('panda_session_token', data.token);
                             }
+                            // 登入成功後清除網址列中的 token 參數以維持乾淨
+                            const url = new URL(window.location.href);
+                            if (url.searchParams.has('token') || url.searchParams.has('auth') || url.searchParams.has('user')) {
+                                url.searchParams.delete('token');
+                                url.searchParams.delete('auth');
+                                url.searchParams.delete('user');
+                                window.history.replaceState({}, document.title, url.pathname + (url.search ? url.search : ''));
+                            }
+                            renderUserUI(data);
+                            updateStorageStatusUI(true);
+                            loadCloudData();
+                        } else {
+                            localStorage.removeItem('panda_session_token');
                             const url = new URL(window.location.href);
                             if (url.searchParams.has('token')) {
                                 url.searchParams.delete('token');
-                                window.history.replaceState({}, document.title, url.toString());
+                                window.history.replaceState({}, document.title, url.pathname + (url.search ? url.search : ''));
                             }
-                            renderUserUI(data);
-                            loadCloudData();
-                        } else {
+                            currentUser = null;
                             renderGuestUI();
+                            updateStorageStatusUI(false);
                         }
                     });
 
                     socket.on('connect_error', (err) => {
                         console.warn('[Socket] Connect error:', err);
+                        if (!currentUser) updateStorageStatusUI(false);
                     });
                 } catch (err) {
                     console.error('[Socket] Init error:', err);
                     renderGuestUI();
+                    updateStorageStatusUI(false);
                 }
             } else {
                 renderGuestUI();
+                updateStorageStatusUI(false);
             }
         }
 
@@ -3056,6 +3435,7 @@
                 socket.emit('tokenLogin', { token: token });
             } else {
                 renderGuestUI();
+                updateStorageStatusUI(false);
             }
         }
 
@@ -3076,8 +3456,12 @@
                 </div>
                 <svg style="width:16px;height:16px;fill:#1b5e20;" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg>
                 <div id="user-dropdown" style="display:none; position:absolute; top:100%; right:0; margin-top:10px; background:white; border-radius:8px; box-shadow:0 4px 12px rgba(0,0,0,0.15); min-width:150px; z-index:1000; overflow:hidden;">
-                    <div id="btn-settings" style="padding:12px 16px; cursor:pointer; font-size:14px; font-weight:bold; color:#333; border-bottom:1px solid #eee;">⚙️ 帳號設定</div>
-                    <div id="btn-logout" style="padding:12px 16px; cursor:pointer; font-size:14px; font-weight:bold; color:#d32f2f;">🚪 登出</div>
+                    <div id="btn-settings" style="padding:12px 16px; cursor:pointer; font-size:14px; font-weight:bold; color:#333; border-bottom:1px solid #eee; display:flex; align-items:center; gap:8px;">
+                        <span class="material-symbols-outlined" style="font-size:18px; color:#555;">settings</span> 帳號設定
+                    </div>
+                    <div id="btn-logout" style="padding:12px 16px; cursor:pointer; font-size:14px; font-weight:bold; color:#d32f2f; display:flex; align-items:center; gap:8px;">
+                        <span class="material-symbols-outlined" style="font-size:18px; color:#d32f2f;">logout</span> 登出
+                    </div>
                 </div>
             </div>`;
 
@@ -3093,7 +3477,7 @@
             const btnSettings = document.getElementById('btn-settings');
             if (btnSettings) {
                 btnSettings.onclick = () => {
-                    window.location.href = 'https://pandapanda6666.github.io/login-hub/?action=editProfile&from=' + encodeURIComponent(window.location.href);
+                    window.location.href = getLoginHubUrl('editProfile');
                 };
             }
 
@@ -3110,7 +3494,7 @@
             const authContainer = document.getElementById('authContainer');
             if (!authContainer) return;
             authContainer.innerHTML = `
-                <button class="sso-login-btn" onclick="window.location.href='https://pandapanda6666.github.io/login-hub/?require=1&from=' + encodeURIComponent(window.location.href)" style="background: #2e7d32; color: white; padding: 6px 16px; border-radius: 20px; font-weight: bold; font-size: 14px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                <button class="sso-login-btn" onclick="window.location.href = getLoginHubUrl('login')" style="background: #2e7d32; color: white; padding: 6px 16px; border-radius: 20px; font-weight: bold; font-size: 14px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
                     <span class="material-symbols-outlined" style="font-size: 18px;">login</span> 登入 / 註冊
                 </button>
             `;
@@ -3121,10 +3505,12 @@
             if (dropdown) dropdown.style.display = 'none';
         });
 
-        function saveCloudData(msg) {
-            const payload = {
+        // 取得完整應用程式狀態 (單字、組合、各模式作答歷史紀錄、偏好設定)
+        function getCompleteAppState() {
+            return {
                 words: words,
                 customWordDecks: customWordDecks,
+                practiceHistory: JSON.parse(localStorage.getItem('practiceHistory') || '[]'),
                 spellHistory: JSON.parse(localStorage.getItem('spellHistory') || '[]'),
                 examHistory: JSON.parse(localStorage.getItem('examHistory') || '[]'),
                 settings: {
@@ -3132,37 +3518,70 @@
                     speechPitch: document.getElementById('speechPitch') ? document.getElementById('speechPitch').value : 1,
                     speakMode: document.getElementById('speakMode') ? document.getElementById('speakMode').value : 'en',
                     autoNextCard: document.getElementById('autoNextCard') ? document.getElementById('autoNextCard').checked : false
-                }
+                },
+                updatedAt: Date.now()
             };
-            if (socket && socket.connected) {
+        }
+
+        // 核心儲存調度：任何東西都存到帳號中，未登入才存到本地
+        function saveAppData(msg) {
+            const payload = getCompleteAppState();
+
+            // 本地儲存作為保險快取
+            localStorage.setItem('english_flashcards_data', JSON.stringify(words));
+            localStorage.setItem('customWordDecks', JSON.stringify(customWordDecks));
+
+            if (socket && socket.connected && currentUser) {
+                updateStorageStatusUI(true);
                 socket.emit('saveAppData', { appId: appId, data: payload });
                 if (msg) {
                     socket.emit('logAppMessage', { appId: appId, message: msg, type: 'info' });
                 }
+            } else {
+                updateStorageStatusUI(false);
             }
         }
 
+        function saveCloudData(msg) {
+            saveAppData(msg);
+        }
+
         function loadCloudData() {
-            if (!socket || !socket.connected) return;
+            if (!socket || !socket.connected || !currentUser) {
+                updateStorageStatusUI(false);
+                return;
+            }
+            updateStorageStatusUI(true);
             socket.emit('getAppData', { appId: appId }, (res) => {
                 if (res && res.data) {
                     const data = res.data;
+                    let hasContent = false;
                     if (Array.isArray(data.words) && data.words.length > 0) {
                         words = data.words;
                         localStorage.setItem('english_flashcards_data', JSON.stringify(words));
                         updateWordList();
+                        hasContent = true;
                     }
-                    if (data.customWordDecks && typeof data.customWordDecks === 'object') {
+                    if (data.customWordDecks && typeof data.customWordDecks === 'object' && Object.keys(data.customWordDecks).length > 0) {
                         customWordDecks = data.customWordDecks;
                         localStorage.setItem('customWordDecks', JSON.stringify(customWordDecks));
                         updateCustomDeckSelect();
+                        hasContent = true;
+                    }
+                    if (Array.isArray(data.practiceHistory)) {
+                        localStorage.setItem('practiceHistory', JSON.stringify(data.practiceHistory));
+                        renderPracticeHistory();
+                        hasContent = true;
                     }
                     if (Array.isArray(data.spellHistory)) {
                         localStorage.setItem('spellHistory', JSON.stringify(data.spellHistory));
                         renderSpellHistory();
+                        hasContent = true;
                     }
                     if (Array.isArray(data.examHistory)) {
                         localStorage.setItem('examHistory', JSON.stringify(data.examHistory));
+                        renderExamHistory();
+                        hasContent = true;
                     }
                     if (data.settings) {
                         if (data.settings.speechRate && document.getElementById('speechRate')) {
@@ -3177,6 +3596,15 @@
                         if (typeof data.settings.autoNextCard === 'boolean' && document.getElementById('autoNextCard')) {
                             document.getElementById('autoNextCard').checked = data.settings.autoNextCard;
                         }
+                    }
+
+                    // 如果雲端尚無資料但本地有，初次自動備份上雲端
+                    if (!hasContent && words.length > 0) {
+                        saveAppData('初次同步本地資料至雲端帳號');
+                    }
+                } else {
+                    if (words.length > 0) {
+                        saveAppData('初次同步本地資料至雲端帳號');
                     }
                 }
             });
@@ -3904,17 +4332,174 @@
             const modal = document.getElementById('endScreenReviewModal');
             if (modal) modal.classList.add('hidden');
         }
+
+        // ========================================================
+        // 6. 隨時可查看的全局作答紀錄系統 (可在任何時候查看與回顧結算畫面)
+        // ========================================================
+        let currentHistoryFilter = 'all';
+
+        function openGlobalHistoryModal() {
+            const modal = document.getElementById('globalHistoryModal');
+            if (!modal) return;
+            renderLiveProgressCard();
+            renderGlobalHistoryList(currentHistoryFilter);
+            modal.classList.remove('hidden');
+        }
+
+        function closeGlobalHistoryModal() {
+            const modal = document.getElementById('globalHistoryModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function filterGlobalHistory(mode) {
+            currentHistoryFilter = mode;
+            const btns = document.querySelectorAll('.history-filter-btn');
+            btns.forEach(btn => {
+                if (btn.getAttribute('data-filter') === mode) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            });
+            renderGlobalHistoryList(mode);
+        }
+
+        function renderLiveProgressCard() {
+            const card = document.getElementById('globalLiveSessionCard');
+            if (!card) return;
+
+            let liveSessions = [];
+
+            // 檢查練習模式當前進行進度
+            if (typeof practiceCurrentRecord !== 'undefined' && practiceCurrentRecord.length > 0 && !document.getElementById('practiceGameScreen')?.classList.contains('hidden')) {
+                let rightCount = practiceCurrentRecord.filter(r => r.isRight).length;
+                liveSessions.push({
+                    mode: 'practice',
+                    name: '練習模式',
+                    text: `目前已作答 ${practiceCurrentRecord.length} 題 (答對 ${rightCount} 題，扣分制得分：${practiceScore} 分)`
+                });
+            }
+
+            // 檢查填空遊戲當前進行進度
+            if (typeof spellCurrentRecord !== 'undefined' && spellCurrentRecord.length > 0 && !document.getElementById('spellGameScreen')?.classList.contains('hidden')) {
+                let rightCount = spellCurrentRecord.filter(r => r.isRight).length;
+                liveSessions.push({
+                    mode: 'spell',
+                    name: '填空遊戲',
+                    text: `目前已作答 ${spellCurrentRecord.length} 題 (答對 ${rightCount} 題，扣分制得分：${spellScore} 分)`
+                });
+            }
+
+            // 檢查模擬考當前進行進度
+            if (typeof isExamActive !== 'undefined' && isExamActive && !document.getElementById('examGameScreen')?.classList.contains('hidden')) {
+                liveSessions.push({
+                    mode: 'exam',
+                    name: '模擬考',
+                    text: `模擬考測驗進行中 (共 ${examQuestions.length} 題，剩餘時間：${examRemainingSeconds} 秒)`
+                });
+            }
+
+            if (liveSessions.length > 0) {
+                card.style.display = 'block';
+                let html = '<div style="font-size: 0.9em; color: #80deea; font-weight: bold; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined" style="font-size: 16px;">timelapse</span> 當前進行中的作答狀態：</div>';
+                liveSessions.forEach(s => {
+                    html += `<div style="font-size: 0.85em; color: #e0f7fa; padding: 4px 0;">[${s.name}] ${s.text}</div>`;
+                });
+                card.innerHTML = html;
+            } else {
+                card.style.display = 'none';
+                card.innerHTML = '';
+            }
+        }
+
+        function renderGlobalHistoryList(modeFilter = 'all') {
+            const container = document.getElementById('globalHistoryListContainer');
+            if (!container) return;
+
+            const pHist = JSON.parse(localStorage.getItem('practiceHistory') || '[]').map((h, idx) => ({ ...h, mode: 'practice', modeName: '練習模式', originalIndex: idx }));
+            const sHist = JSON.parse(localStorage.getItem('spellHistory') || '[]').map((h, idx) => ({ ...h, mode: 'spell', modeName: '填空遊戲', originalIndex: idx }));
+            const eHist = JSON.parse(localStorage.getItem('examHistory') || '[]').map((h, idx) => ({ ...h, mode: 'exam', modeName: '模擬考', originalIndex: idx }));
+
+            let combined = [];
+            if (modeFilter === 'all') {
+                combined = [...pHist, ...sHist, ...eHist];
+            } else if (modeFilter === 'practice') {
+                combined = [...pHist];
+            } else if (modeFilter === 'spell') {
+                combined = [...sHist];
+            } else if (modeFilter === 'exam') {
+                combined = [...eHist];
+            }
+
+            // 依照日期由新到舊排序
+            combined.sort((a, b) => {
+                const timeA = new Date(a.date).getTime() || 0;
+                const timeB = new Date(b.date).getTime() || 0;
+                return timeB - timeA;
+            });
+
+            if (combined.length === 0) {
+                container.innerHTML = '<div style="color: #888; text-align: center; padding: 40px 10px; font-size: 14px;">暫無該模式的歷史作答紀錄。任何時候完成的練習或測驗都會完整保存在此！</div>';
+                return;
+            }
+
+            let html = '';
+            combined.forEach(item => {
+                let badgeColor = (item.score >= 80) ? '#4CAF50' : (item.score >= 60 ? '#ffb74d' : '#f44336');
+                let modeColor = (item.mode === 'practice') ? '#42a5f5' : ((item.mode === 'spell') ? '#ab47bc' : '#ff9800');
+                let count = item.totalAnswered || item.count || (item.record ? item.record.length : 0);
+                let timeStr = item.timeSpent || (item.totalTime ? `${item.totalTime} 秒` : '未知');
+
+                html += `
+                    <div class="history-item-card" onclick="viewHistoryDetail('${item.mode}', '${item.id || ''}', ${item.originalIndex})" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+                        <div style="flex: 1; min-width: 200px;">
+                            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                                <span style="background: ${modeColor}; color: white; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">${item.modeName}</span>
+                                <span style="color: #90caf9; font-size: 0.9em; font-weight: bold;">${item.date}</span>
+                            </div>
+                            <div style="font-size: 0.85em; color: #ccc;">
+                                作答題數: <strong style="color:#fff;">${count}</strong> 題 | 耗時: ${timeStr} 
+                                ${item.correctCount !== undefined ? `| 答對: <span style="color:#4caf50;">${item.correctCount}</span> 題 / 答錯: <span style="color:#f44336;">${item.errorCount}</span> 題` : ''}
+                            </div>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 14px;">
+                            <div style="font-size: 1.4em; font-weight: bold; color: ${badgeColor};">${item.score} 分</div>
+                            <button type="button" style="background: #37474f; color: #80deea; border: 1px solid #546e7a; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                                <span class="material-symbols-outlined" style="font-size: 16px;">visibility</span> 查看結算畫面
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = html;
+        }
+
+        function clearAllHistoryConfirm() {
+            showCustomConfirm('確定要清空所有作答紀錄嗎？清空後所有模式的歷史結算畫面將被清除。', function() {
+                localStorage.removeItem('practiceHistory');
+                localStorage.removeItem('spellHistory');
+                localStorage.removeItem('examHistory');
+                renderPracticeHistory();
+                renderSpellHistory();
+                renderExamHistory();
+                renderGlobalHistoryList(currentHistoryFilter);
+                if (typeof saveAppData === 'function') {
+                    saveAppData('清空了所有歷史作答紀錄');
+                }
+                showCustomAlert('已清空所有作答歷史紀錄。');
+            });
+        }
     </script>
 
     <!-- 外部回報問題浮動按鈕 -->
-    <div id="floatReportBtn" onclick="window.location.href='../login-hub/?action=reportIssue&from=' + encodeURIComponent(window.location.href)" style="position: fixed; bottom: 20px; right: 20px; z-index: 9999; background: #e53935; color: white; padding: 10px 18px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); cursor: pointer; font-weight: bold; display: flex; align-items: center; gap: 6px; font-size: 14px; user-select: none; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
+    <div id="floatReportBtn" onclick="window.location.href = getLoginHubUrl('reportIssue')" style="position: fixed; bottom: 20px; right: 20px; z-index: 9999; background: #e53935; color: white; padding: 10px 18px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); cursor: pointer; font-weight: bold; display: flex; align-items: center; gap: 6px; font-size: 14px; user-select: none; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
         <span class="material-symbols-outlined" style="font-size: 18px;">help_outline</span> 回報問題
     </div>
 
     <!-- 版權宣告 -->
     <footer style="margin-top: 50px; padding: 25px 15px; text-align: center; font-size: 13px; color: #777; border-top: 1px solid #333;">
-        <a href="../" target="_blank" style="color: #999; text-decoration: none; font-weight: bold;">版權所有 © 2026 PandaPanda的AI日常 All Rights Reserved.</a>
+        <a href="https://pandapanda6666.github.io" target="_blank" style="color: #999; text-decoration: none; font-weight: bold;">版權所有 © 2026 PandaPanda的AI日常 All Rights Reserved.</a>
     </footer>
-    <script src="../custom_ui.js"></script>
 </body>
 </html>
