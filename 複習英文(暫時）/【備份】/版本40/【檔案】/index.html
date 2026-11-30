@@ -1198,22 +1198,13 @@
             </div>
         </div>
 
-        <!-- 單字組合與設定檔管理 -->
-        <div style="background-color: #263238; padding: 15px; border-radius: 8px; margin-bottom: 20px; margin-top: 15px;">
-            <h3 style="margin-top: 0; color: #80cbc4;"><span class="material-symbols-outlined">folder_special</span> 單字組合與設定檔管理</h3>
-            <div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; margin-bottom: 12px;">
-                <button onclick="saveCurrentAsNewDeck()" style="background-color: #00897b; font-size: 1em; padding: 8px 16px;"><span class="material-symbols-outlined">save</span> 目前單字存為新組合</button>
-                <select id="customDeckSelect" style="padding: 8px 10px; font-size: 1em; max-width: 220px;">
-                    <option value="">-- 選擇自訂單字組合 --</option>
-                </select>
-                <button onclick="loadSelectedDeck()" style="background-color: #00acc1; font-size: 1em; padding: 8px 16px;"><span class="material-symbols-outlined">playlist_add</span> 載入組合 (新增)</button>
-                <button onclick="deleteSelectedDeck()" style="background-color: #e53935; font-size: 1em; padding: 8px 12px;" title="刪除選取的組合"><span class="material-symbols-outlined">delete</span></button>
+        <!-- 資料管理中心 (登入後區分本地與雲端儲存，本地可選取上傳) -->
+        <div id="dataManagementContainer" style="background-color: #212529; border: 1.5px solid #37474f; border-radius: 12px; padding: 18px 20px; margin-bottom: 20px; margin-top: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.35);">
+            <!-- 初始預設內容 (JS 載入後動態更新) -->
+            <div style="color: #aaa; text-align: center; padding: 15px;">
+                <span class="material-symbols-outlined" style="font-size: 24px; vertical-align: middle; color: #00acc1;">sync</span> 正在載入資料管理中心...
             </div>
-            <div style="border-top: 1px solid #455a64; padding-top: 12px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center;">
-                <button onclick="exportAllConfigAndData()" style="background-color: #3949ab; font-size: 1em; padding: 8px 18px;"><span class="material-symbols-outlined">file_download</span> 匯出完整設定檔 (可自訂檔名)</button>
-                <button onclick="document.getElementById('importConfigFileInput').click()" style="background-color: #5e35b1; font-size: 1em; padding: 8px 18px;"><span class="material-symbols-outlined">file_upload</span> 匯入設定檔</button>
-                <input type="file" id="importConfigFileInput" accept=".json" style="display: none;" onchange="importConfigFile(event)">
-            </div>
+            <input type="file" id="importConfigFileInput" accept=".json" style="display: none;" onchange="importConfigFile(event)">
         </div>
 
         
@@ -2284,7 +2275,7 @@
                     div.className = 'list-item';
                     div.innerHTML = `
                         <span style="flex: 1; display: flex; align-items: center; gap: 10px;">
-                            <input type="checkbox" class="word-checkbox" data-index="${index}" data-lesson="${item.lesson || 'custom'}" onchange="updateSelectAllCheckboxState()" style="transform: scale(1.4); margin-right: 12px;">
+                            <input type="checkbox" class="word-checkbox" data-index="${index}" data-lesson="${item.lesson || 'custom'}" onchange="toggleWordCheck(${index}, this.checked)" ${item.checked ? 'checked' : ''} style="transform: scale(1.4); margin-right: 12px;">
                             <button class="speak-btn-small" onclick="speakText('${escapedWord}')" title="發音"><span class="material-symbols-outlined">volume_up</span></button>
                             <span>
                                 ${lessonBadge}
@@ -2302,51 +2293,75 @@
             updatePracticeView();
         }
 
-        // 依課別一鍵選取/取消選取
+        // ------------------ 單字勾選狀態持久化與選取管理 ------------------
+        function toggleWordCheck(index, isChecked) {
+            if (words[index]) {
+                words[index].checked = !!isChecked;
+                saveWords();
+                updateSelectAllCheckboxState();
+                updateDataManagementUI();
+            }
+        }
+
+        function toggleSelectAll() {
+            const selAll = document.getElementById('selectAllCheckbox');
+            const isChecked = selAll ? selAll.checked : false;
+            words.forEach(w => w.checked = isChecked);
+            saveWords();
+            updateWordList();
+            updateDataManagementUI();
+            showCustomToast(isChecked ? `已全選所有單字 (共 ${words.length} 個)` : '已取消全選單字');
+        }
+
         function selectWordsByLesson(targetLesson) {
-            const checkboxes = document.querySelectorAll('.word-checkbox');
             let matched = 0;
-            checkboxes.forEach(cb => {
-                const l = cb.getAttribute('data-lesson');
+            words.forEach(w => {
+                const l = w.lesson || 'custom';
                 if (targetLesson === 'all') {
-                    cb.checked = true;
+                    w.checked = true;
                     matched++;
                 } else if (targetLesson === 'custom') {
                     if (l === 'custom' || !l) {
-                        cb.checked = true;
+                        w.checked = true;
                         matched++;
                     }
                 } else if (l === targetLesson) {
-                    cb.checked = true;
+                    w.checked = true;
                     matched++;
                 }
             });
             if (matched === 0) {
                 showCustomAlert(`目前清單中沒有 ${targetLesson === 'custom' ? '自訂單字' : (LESSON_NAMES[targetLesson] || targetLesson)} 的單字！`);
             } else {
-                updateSelectAllCheckboxState();
+                saveWords();
+                updateWordList();
+                updateDataManagementUI();
+                showCustomToast(`已勾選 ${targetLesson === 'custom' ? '自訂單字' : (LESSON_NAMES[targetLesson] || targetLesson)} (共 ${matched} 個)`);
             }
         }
 
         function deselectWordsByLesson(targetLesson) {
-            const checkboxes = document.querySelectorAll('.word-checkbox');
-            checkboxes.forEach(cb => {
-                const l = cb.getAttribute('data-lesson');
+            words.forEach(w => {
+                const l = w.lesson || 'custom';
                 if (targetLesson === 'all') {
-                    cb.checked = false;
+                    w.checked = false;
                 } else if (targetLesson === 'custom') {
-                    if (l === 'custom' || !l) cb.checked = false;
+                    if (l === 'custom' || !l) w.checked = false;
                 } else if (l === targetLesson) {
-                    cb.checked = false;
+                    w.checked = false;
                 }
             });
-            updateSelectAllCheckboxState();
+            saveWords();
+            updateWordList();
+            updateDataManagementUI();
         }
 
         function unselectAllWords() {
-            const checkboxes = document.querySelectorAll('.word-checkbox');
-            checkboxes.forEach(cb => cb.checked = false);
-            updateSelectAllCheckboxState();
+            words.forEach(w => w.checked = false);
+            saveWords();
+            updateWordList();
+            updateDataManagementUI();
+            showCustomToast('已取消選取所有單字');
         }
 
         function updateSelectAllCheckboxState() {
@@ -2355,6 +2370,10 @@
             const selAll = document.getElementById('selectAllCheckbox');
             if (selAll) {
                 selAll.checked = (checkboxes.length > 0 && checkboxes.length === checked.length);
+            }
+            const countBadge = document.getElementById('localCheckedCountBadge');
+            if (countBadge) {
+                countBadge.textContent = checked.length;
             }
         }
 
@@ -2412,11 +2431,7 @@
             }
         }, 100);
 
-        function toggleSelectAll() {
-            let isChecked = document.getElementById('selectAllCheckbox').checked;
-            let checkboxes = document.querySelectorAll('.word-checkbox');
-            checkboxes.forEach(cb => cb.checked = isChecked);
-        }
+// toggleSelectAll is defined in persistent selection block
 
         function deleteSelectedWords() {
             let checkboxes = document.querySelectorAll('.word-checkbox:checked');
@@ -3092,7 +3107,24 @@
             document.getElementById('spellGameScreen').classList.add('hidden');
             document.getElementById('spellResultScreen').classList.remove('hidden');
             
-            document.getElementById('spellFinalScore').textContent = spellScore;
+            const answeredCount = spellCurrentRecord.length;
+            const correctCount = spellCurrentRecord.filter(r => r.isRight).length;
+            const errorCount = spellCurrentRecord.filter(r => !r.isRight).length;
+
+            const finalScoreEl = document.getElementById('spellFinalScore');
+            if (finalScoreEl) {
+                finalScoreEl.textContent = `${spellScore} 分`;
+                if (spellScore >= 80) finalScoreEl.style.color = '#4CAF50';
+                else if (spellScore >= 60) finalScoreEl.style.color = '#ffb74d';
+                else finalScoreEl.style.color = '#f44336';
+            }
+
+            const ansEl = document.getElementById('spellTotalAnswered');
+            if (ansEl) ansEl.textContent = answeredCount;
+            const corEl = document.getElementById('spellCorrectCount');
+            if (corEl) corEl.textContent = correctCount;
+            const errEl = document.getElementById('spellErrorCount');
+            if (errEl) errEl.textContent = errorCount;
             
             // 產生排行榜
             
@@ -3800,6 +3832,7 @@
                             updateStorageStatusUI(true);
                             loadCloudData();
                             updateDataManagementUI();
+                            updateDataManagementUI();
                         } else {
                             localStorage.removeItem('panda_session_token');
                             const url = new URL(window.location.href);
@@ -3810,6 +3843,7 @@
                             currentUser = null;
                             renderGuestUI();
                             updateStorageStatusUI(false);
+                            updateDataManagementUI();
                             updateDataManagementUI();
                         }
                     });
@@ -3924,7 +3958,7 @@
             };
         }
 
-        // ------------------ 雲端資料快取與專屬空間解析 ------------------
+// ------------------ 雲端資料快取與專屬空間解析 ------------------
         let cachedCloudData = null;
 
         function getUserAppId() {
@@ -4466,6 +4500,7 @@
 
         updateCustomDeckSelect();
         initNetwork();
+        setTimeout(updateDataManagementUI, 50);
 
         // ------------------ 模擬考模式邏輯 (加分制、防卡死、行動裝置虛擬鍵盤) ------------------
         let examQuestions = [];
