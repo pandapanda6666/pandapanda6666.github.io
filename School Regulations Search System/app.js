@@ -358,7 +358,22 @@ async function initModel(targetModelId) {
     const pSize = document.getElementById('progress-size');
     const pTime = document.getElementById('progress-time');
     
+    // Reset progress bar state on retry
+    pBar.classList.remove('bg-danger');
+    pBar.classList.add('progress-bar-animated');
+    pBar.style.width = '0%';
+    pText.innerText = '0%';
+    pSize.innerText = '';
+    pTime.innerText = '';
+
     try {
+        // Unload previous model to free VRAM before loading a new one
+        if (engine) {
+            try { await engine.unload(); } catch (_) {}
+            engine = null;
+            currentLoadedModelId = "";
+        }
+
         engine = new webllm.MLCEngine();
         engine.setInitProgressCallback((report) => {
             progressEl.innerText = report.text;
@@ -381,13 +396,17 @@ async function initModel(targetModelId) {
                 pSize.innerHTML = `<i class="fas fa-download"></i> 大小: ${match[1]} / ${match[2]}`;
             }
         });
-        await engine.reload(targetModelId);
+        // Cap context_window_size to prevent huge KV cache allocations from causing GPU OOM
+        await engine.reload(targetModelId, { context_window_size: 4096 });
         currentLoadedModelId = targetModelId;
         document.getElementById('loading-overlay').style.display = 'none';
     } catch (e) {
         console.error(e);
+        engine = null;
+        currentLoadedModelId = "";
         progressEl.innerText = "模型載入失敗: " + e.message;
         pBar.classList.replace('progress-bar-animated', 'bg-danger');
+        throw e;
     }
 }
 
@@ -547,6 +566,8 @@ document.getElementById('btn-search').addEventListener('click', async () => {
     const selectedModelValue = selModel.value;
     const isApi = selModel.selectedOptions[0].dataset.type === 'api';
 
+    const chatBox = document.getElementById('chat-box');
+
     if (isApi) {
         if (!apiKeyInput.value.trim()) {
             alert("請先輸入 API 金鑰！");
@@ -554,11 +575,18 @@ document.getElementById('btn-search').addEventListener('click', async () => {
         }
     } else {
         if (!engine || currentLoadedModelId !== selectedModelValue) {
-            await initModel(selectedModelValue);
+            try {
+                await initModel(selectedModelValue);
+            } catch (e) {
+                const isOom = /OutOfMemory|Device was lost|MakeResident|GPUDeviceLostInfo|memory/i.test(e.message || String(e));
+                chatBox.innerHTML = isOom
+                    ? `<div class="alert alert-danger"><i class="fas fa-exclamation-triangle"></i> <strong>顯示卡記憶體不足 (GPU OOM)</strong><br>這個本機模型太大，超過您電腦 GPU 可用的視訊記憶體。<br>建議解法：<br>1. 改選更輕量的模型（例如 <strong>Phi-3 Mini</strong> 或 <strong>Qwen2.5 1.5B / 3B</strong>）<br>2. 關閉其他佔用顯卡的瀏覽器分頁或程式<br>3. 或改用 <strong>Gemini API</strong> 模型（完全不吃本機顯卡）</div>`
+                    : `<div class="alert alert-danger"><i class="fas fa-exclamation-triangle"></i> 模型載入失敗: ${e.message}</div>`;
+                return;
+            }
         }
     }
     
-    const chatBox = document.getElementById('chat-box');
     chatBox.innerHTML = '<div class="text-center text-primary mt-4"><div class="spinner-border mb-3"></div><p>檢索校規資料中...</p></div>';
     
     // Combine with last query to maintain search context
@@ -624,8 +652,10 @@ ${context}
             const reply = await engine.chat.completions.create({
                 messages: aiMessages,
                 temperature: 0.1,
+                max_tokens: 1024,
                 repetition_penalty: 1.05,
-                frequency_penalty: 0.2
+                frequency_penalty: 0.2,
+                presence_penalty: 0
             });
             aiReplyText = reply.choices[0].message.content;
         }
@@ -663,7 +693,15 @@ ${context}
         renderHistory();
         
     } catch (e) {
-        chatBox.innerHTML = `<div class="alert alert-danger"><i class="fas fa-exclamation-triangle"></i> 發生錯誤: ${e.message}</div>`;
+        const msg = e.message || String(e);
+        const isOom = /OutOfMemory|Device was lost|MakeResident|GPUDeviceLostInfo|memory/i.test(msg);
+        if (isOom) {
+            engine = null;
+            currentLoadedModelId = "";
+            chatBox.innerHTML = `<div class="alert alert-danger"><i class="fas fa-exclamation-triangle"></i> <strong>顯示卡記憶體不足 (GPU Device Lost / OOM)</strong><br>推理過程中顯卡記憶體耗盡導致 WebGPU 中斷。<br>建議您切換至更輕量的本機模型（如 <strong>Phi-3 Mini</strong>），關閉其他吃顯卡的分頁/程式，或改用 <strong>Gemini API</strong>。</div>`;
+        } else {
+            chatBox.innerHTML = `<div class="alert alert-danger"><i class="fas fa-exclamation-triangle"></i> 發生錯誤: ${msg}</div>`;
+        }
     }
 });
 
