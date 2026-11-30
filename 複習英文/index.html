@@ -3799,6 +3799,7 @@
                             renderUserUI(data);
                             updateStorageStatusUI(true);
                             loadCloudData();
+                            updateDataManagementUI();
                         } else {
                             localStorage.removeItem('panda_session_token');
                             const url = new URL(window.location.href);
@@ -3809,6 +3810,7 @@
                             currentUser = null;
                             renderGuestUI();
                             updateStorageStatusUI(false);
+                            updateDataManagementUI();
                         }
                     });
 
@@ -3922,6 +3924,33 @@
             };
         }
 
+        // ------------------ 雲端資料快取與專屬空間解析 ------------------
+        let cachedCloudData = null;
+
+        function getUserAppId() {
+            if (currentUser && currentUser.username) {
+                return `review-english_${currentUser.username.trim().toLowerCase()}`;
+            }
+            return 'review-english';
+        }
+
+        function extractCloudPayload(res) {
+            if (!res) return null;
+            if (res.data && typeof res.data === 'object' && (Array.isArray(res.data.words) || res.data.customWordDecks || res.data.practiceHistory)) {
+                return res.data;
+            }
+            if (Array.isArray(res.words) || res.customWordDecks || res.practiceHistory) {
+                return res;
+            }
+            if (res.data && typeof res.data === 'object') {
+                return res.data;
+            }
+            if (typeof res === 'object' && Object.keys(res).length > 0) {
+                return res;
+            }
+            return null;
+        }
+
         // 核心儲存調度：任何東西都存到帳號中，未登入才存到本地
         function saveAppData(msg) {
             const payload = getCompleteAppState();
@@ -3932,12 +3961,17 @@
 
             if (socket && socket.connected && currentUser) {
                 updateStorageStatusUI(true);
-                socket.emit('saveAppData', { appId: appId, data: payload });
+                const targetAppId = getUserAppId();
+                socket.emit('saveAppData', { appId: targetAppId, data: payload, projectName: `英文複習庫 (${currentUser.nickname || currentUser.username})` });
+                socket.emit('saveAppData', { appId: 'review-english', data: payload });
                 if (msg) {
-                    socket.emit('logAppMessage', { appId: appId, message: msg, type: 'info' });
+                    socket.emit('logAppMessage', { appId: targetAppId, message: msg, type: 'info' });
                 }
+                cachedCloudData = JSON.parse(JSON.stringify(payload));
+                updateDataManagementUI();
             } else {
                 updateStorageStatusUI(false);
+                updateDataManagementUI();
             }
         }
 
@@ -3945,17 +3979,41 @@
             saveAppData(msg);
         }
 
+        // 查詢雲端最新資料與快取
+        function fetchCloudData(callback) {
+            if (!socket || !socket.connected || !currentUser) {
+                if (callback) callback(null);
+                return;
+            }
+            const targetAppId = getUserAppId();
+            socket.emit('getAppData', { appId: targetAppId }, (res) => {
+                let parsed = extractCloudPayload(res);
+                if (parsed && ((Array.isArray(parsed.words) && parsed.words.length > 0) || (parsed.customWordDecks && Object.keys(parsed.customWordDecks).length > 0))) {
+                    cachedCloudData = parsed;
+                    if (callback) callback(parsed);
+                } else {
+                    // 若專屬空間尚無資料，回退查詢共用空間
+                    socket.emit('getAppData', { appId: 'review-english' }, (res2) => {
+                        let parsed2 = extractCloudPayload(res2);
+                        cachedCloudData = parsed2 || {};
+                        if (callback) callback(cachedCloudData);
+                    });
+                }
+            });
+        }
+
+        // 雲端資料載入 (登入時自動執行，採累加合併去重)
         function loadCloudData() {
             if (!socket || !socket.connected || !currentUser) {
                 updateStorageStatusUI(false);
+                updateDataManagementUI();
                 return;
             }
             updateStorageStatusUI(true);
-            socket.emit('getAppData', { appId: appId }, (res) => {
-                if (res && res.data) {
-                    const data = res.data;
+            fetchCloudData((data) => {
+                if (data) {
                     let hasContent = false;
-                    // 雲端單字合併新增 (保留本地與雲端所有單字，去重)
+                    // 雲端單字合併新增 (去重)
                     if (Array.isArray(data.words) && data.words.length > 0) {
                         const existingKeys = new Set(words.map(w => `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`));
                         let added = 0;
@@ -4013,33 +4071,397 @@
                     renderPracticeHistory();
                     renderSpellHistory();
                     renderExamHistory();
-                    if (data.settings) {
-                        if (data.settings.speechRate && document.getElementById('speechRate')) {
-                            document.getElementById('speechRate').value = data.settings.speechRate;
-                        }
-                        if (data.settings.speechPitch && document.getElementById('speechPitch')) {
-                            document.getElementById('speechPitch').value = data.settings.speechPitch;
-                        }
-                        if (data.settings.speakMode && document.getElementById('speakMode')) {
-                            document.getElementById('speakMode').value = data.settings.speakMode;
-                        }
-                        if (typeof data.settings.autoNextCard === 'boolean' && document.getElementById('autoNextCard')) {
-                            document.getElementById('autoNextCard').checked = data.settings.autoNextCard;
-                        }
-                    }
 
-                    // 如果雲端尚無資料但本地有，初次自動備份上雲端
                     if (!hasContent && words.length > 0) {
                         saveAppData('初次同步本地資料至雲端帳號');
                     } else if (hasContent) {
-                        showCustomToast('已同步合併帳號雲端資料！');
+                        showCustomToast('已成功載入並同步帳號雲端資料！');
                     }
                 } else {
                     if (words.length > 0) {
                         saveAppData('初次同步本地資料至雲端帳號');
                     }
                 }
+                updateDataManagementUI();
             });
+        }
+
+        // ------------------ 資料管理功能 (本地與雲端區分、本地選取上傳) ------------------
+
+        // 1. 上傳目前已勾選的本地單字至雲端
+        function uploadSelectedLocalWordsToCloud() {
+            if (!currentUser) {
+                showCustomAlert('請先登入專屬帳號後再執行雲端上傳！');
+                return;
+            }
+            const selectedWords = words.filter(w => w.checked);
+            if (selectedWords.length === 0) {
+                showCustomAlert('目前尚未勾選任何本地單字！請先在下方單字清單中勾選要上傳的單字。');
+                return;
+            }
+            showCustomConfirm(`確定要將目前已勾選的 ${selectedWords.length} 個本地單字上傳至您的雲端帳號空間嗎？`, function() {
+                fetchCloudData((cloudData) => {
+                    let baseData = cloudData ? JSON.parse(JSON.stringify(cloudData)) : getCompleteAppState();
+                    if (!Array.isArray(baseData.words)) baseData.words = [];
+                    
+                    const cloudWordKeys = new Set(baseData.words.map(w => `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`));
+                    let addedCount = 0;
+                    selectedWords.forEach(w => {
+                        const key = `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`;
+                        if (!cloudWordKeys.has(key)) {
+                            baseData.words.push(JSON.parse(JSON.stringify(w)));
+                            cloudWordKeys.add(key);
+                            addedCount++;
+                        }
+                    });
+                    baseData.updatedAt = Date.now();
+
+                    const targetAppId = getUserAppId();
+                    socket.emit('saveAppData', { appId: targetAppId, data: baseData, projectName: `英文複習庫 (${currentUser.nickname || currentUser.username})` });
+                    socket.emit('saveAppData', { appId: 'review-english', data: baseData });
+                    cachedCloudData = baseData;
+                    updateDataManagementUI();
+                    showCustomAlert(`成功上傳所選單字至雲端！\n新增上傳：${addedCount} 個單字\n雲端單字總數：${baseData.words.length} 個。`);
+                });
+            });
+        }
+
+        // 2. 上傳所選的單字組合至雲端
+        function uploadSelectedLocalDeckToCloud() {
+            if (!currentUser) {
+                showCustomAlert('請先登入專屬帳號後再執行雲端上傳！');
+                return;
+            }
+            const sel = document.getElementById('localDeckToUploadSelect');
+            const deckName = sel ? sel.value : '';
+            if (!deckName) {
+                showCustomAlert('請先由下拉選單選取要上傳的單字組合！');
+                return;
+            }
+            if (!customWordDecks[deckName]) {
+                showCustomAlert(`找不到單字組合「${deckName}」！`);
+                return;
+            }
+            const deckWords = customWordDecks[deckName];
+            showCustomConfirm(`確定要將本地組合「${deckName}」(共 ${deckWords.length} 個單字) 上傳至雲端空間嗎？`, function() {
+                fetchCloudData((cloudData) => {
+                    let baseData = cloudData ? JSON.parse(JSON.stringify(cloudData)) : getCompleteAppState();
+                    if (!baseData.customWordDecks) baseData.customWordDecks = {};
+                    baseData.customWordDecks[deckName] = JSON.parse(JSON.stringify(deckWords));
+                    baseData.updatedAt = Date.now();
+
+                    const targetAppId = getUserAppId();
+                    socket.emit('saveAppData', { appId: targetAppId, data: baseData });
+                    socket.emit('saveAppData', { appId: 'review-english', data: baseData });
+                    cachedCloudData = baseData;
+                    updateDataManagementUI();
+                    showCustomAlert(`單字組合「${deckName}」已成功上傳至雲端！`);
+                });
+            });
+        }
+
+        // 3. 一鍵完整備份本地至雲端
+        function uploadAllLocalToCloud() {
+            if (!currentUser) {
+                showCustomAlert('請先登入專屬帳號後再執行雲端備份！');
+                return;
+            }
+            showCustomConfirm(`確定要將本地的所有單字 (${words.length} 個)、所有自訂組合與作答歷史紀錄完整同步備份至雲端帳號嗎？`, function() {
+                saveAppData('使用者手動執行完整本地上傳雲端');
+                showCustomAlert(`本地資料已成功完整同步上傳至雲端專屬空間！\n目前雲端單字總數：${words.length} 個。`);
+            });
+        }
+
+        // 4. 自雲端載入至本地 (支援累加新增與完全覆蓋)
+        function downloadCloudDataToLocal(isAppend) {
+            if (!currentUser) {
+                showCustomAlert('請先登入專屬帳號！');
+                return;
+            }
+            fetchCloudData((cloudData) => {
+                if (!cloudData || (!Array.isArray(cloudData.words) && !cloudData.customWordDecks)) {
+                    showCustomAlert('目前雲端空間尚無單字資料！');
+                    return;
+                }
+                if (isAppend) {
+                    let addedCount = 0;
+                    if (Array.isArray(cloudData.words)) {
+                        const existingKeys = new Set(words.map(w => `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`));
+                        cloudData.words.forEach(item => {
+                            const key = `${(item.word || '').trim().toLowerCase()}__${(item.translation || '').trim()}`;
+                            if (!existingKeys.has(key)) {
+                                words.push(JSON.parse(JSON.stringify(item)));
+                                existingKeys.add(key);
+                                addedCount++;
+                            }
+                        });
+                        practiceWords = [...words];
+                        saveWords();
+                    }
+                    if (cloudData.customWordDecks) {
+                        for (const [dName, dWords] of Object.entries(cloudData.customWordDecks)) {
+                            if (!customWordDecks[dName]) {
+                                customWordDecks[dName] = JSON.parse(JSON.stringify(dWords));
+                            }
+                        }
+                        localStorage.setItem('customWordDecks', JSON.stringify(customWordDecks));
+                        updateCustomDeckSelect();
+                    }
+                    updateWordList();
+                    updateDataManagementUI();
+                    showCustomAlert(`已成功從雲端新增載入！\n新增：${addedCount} 個單字\n目前本地單字總數：${words.length} 個。`);
+                } else {
+                    showCustomConfirm('確定要以雲端資料「完全覆蓋」本地單字庫嗎？本地未同步的新增單字將會被取代！', function() {
+                        if (Array.isArray(cloudData.words)) {
+                            words = JSON.parse(JSON.stringify(cloudData.words));
+                            practiceWords = [...words];
+                            saveWords();
+                        }
+                        if (cloudData.customWordDecks) {
+                            customWordDecks = JSON.parse(JSON.stringify(cloudData.customWordDecks));
+                            localStorage.setItem('customWordDecks', JSON.stringify(customWordDecks));
+                            updateCustomDeckSelect();
+                        }
+                        updateWordList();
+                        updateDataManagementUI();
+                        showCustomAlert(`已成功以雲端資料覆蓋還原本地單字庫！目前單字數：${words.length} 個。`);
+                    });
+                }
+            });
+        }
+
+        // 5. 重新整理雲端資料資訊
+        function refreshCloudStorageData() {
+            if (!currentUser) {
+                showCustomToast('訪客模式無法查詢雲端資訊');
+                return;
+            }
+            showCustomToast('正在自伺服器查詢雲端最新資訊...');
+            fetchCloudData((data) => {
+                updateDataManagementUI();
+                showCustomToast('雲端資訊已更新完畢！');
+            });
+        }
+
+        // 6. 清空雲端存檔
+        function clearCloudDataConfirm() {
+            if (!currentUser) {
+                showCustomAlert('請先登入帳號！');
+                return;
+            }
+            showCustomConfirm('危險動作警告：確定要清空雲端空間的所有資料嗎？此動作無法復原！', function() {
+                const emptyPayload = { words: [], customWordDecks: {}, practiceHistory: [], spellHistory: [], examHistory: [], updatedAt: Date.now() };
+                const targetAppId = getUserAppId();
+                socket.emit('saveAppData', { appId: targetAppId, data: emptyPayload });
+                socket.emit('saveAppData', { appId: 'review-english', data: emptyPayload });
+                cachedCloudData = emptyPayload;
+                updateDataManagementUI();
+                showCustomAlert('雲端空間之單字與紀錄已清空。');
+            });
+        }
+
+        // 7. 動態渲染「資料管理」介面 (依登入狀態區分本地與雲端)
+        function updateDataManagementUI() {
+            const container = document.getElementById('dataManagementContainer');
+            if (!container) return;
+
+            const localCount = words.length;
+            const checkedCount = words.filter(w => w.checked).length;
+            const localDeckNames = Object.keys(customWordDecks);
+
+            const isCloud = !!(currentUser && socket && socket.connected);
+            const cloudWordsCount = cachedCloudData && Array.isArray(cachedCloudData.words) ? cachedCloudData.words.length : '讀取中...';
+            const cloudDecksCount = cachedCloudData && cachedCloudData.customWordDecks ? Object.keys(cachedCloudData.customWordDecks).length : '0';
+            const syncTimeStr = cachedCloudData && cachedCloudData.updatedAt ? new Date(cachedCloudData.updatedAt).toLocaleTimeString() : '尚未同步';
+
+            let deckOptionsHtml = '<option value="">-- 選取自訂組合 --</option>';
+            localDeckNames.forEach(name => {
+                deckOptionsHtml += `<option value="${escapeHtml(name)}">${escapeHtml(name)} (${customWordDecks[name].length} 字)</option>`;
+            });
+
+            if (!isCloud) {
+                // 未登入訪客模式
+                container.innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #455a64; padding-bottom: 10px; margin-bottom: 15px; flex-wrap: wrap; gap: 8px;">
+                        <h3 style="margin: 0; color: #80cbc4; display: flex; align-items: center; gap: 8px; font-size: 1.2em;">
+                            <span class="material-symbols-outlined" style="color: #00acc1;">database</span> 資料管理 (本地模式)
+                        </h3>
+                        <span style="font-size: 12px; background: rgba(255, 183, 77, 0.15); color: #ffb74d; padding: 4px 10px; border-radius: 12px; border: 1px solid #ffa726; display: inline-flex; align-items: center; gap: 4px;">
+                            <span class="material-symbols-outlined" style="font-size: 15px;">hard_drive</span> 本地離線儲存中
+                        </span>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px; margin-bottom: 15px;">
+                        <!-- 本地儲存資料卡片 -->
+                        <div style="background: #1e262c; border: 1px solid #37474f; border-radius: 10px; padding: 14px;">
+                            <h4 style="margin: 0 0 10px 0; color: #81d4fa; display: flex; align-items: center; gap: 6px; font-size: 1.05em;">
+                                <span class="material-symbols-outlined">folder</span> 本地儲存資料
+                            </h4>
+                            <div style="display: flex; gap: 12px; margin-bottom: 12px; font-size: 13px; color: #ccc; flex-wrap: wrap;">
+                                <div>單字總數：<strong style="color: #64b5f6;">${localCount}</strong> 個</div>
+                                <div>已勾選：<strong style="color: #4caf50;">${checkedCount}</strong> 個</div>
+                                <div>組合數：<strong style="color: #ba68c8;">${localDeckNames.length}</strong> 個</div>
+                            </div>
+                            <!-- 本地組合操作 -->
+                            <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px;">
+                                <select id="customDeckSelect" style="padding: 6px 10px; font-size: 13px; flex: 1; min-width: 140px; border-radius: 6px;">
+                                    ${deckOptionsHtml}
+                                </select>
+                                <button onclick="loadSelectedDeck()" style="background-color: #00acc1; font-size: 12px; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;" title="將此組合單字新增至清單">
+                                    <span class="material-symbols-outlined" style="font-size: 16px;">playlist_add</span> 載入組合 (新增)
+                                </button>
+                                <button onclick="deleteSelectedDeck()" style="background-color: #e53935; font-size: 12px; padding: 6px 10px; border-radius: 6px;" title="刪除選取的組合">
+                                    <span class="material-symbols-outlined" style="font-size: 16px;">delete</span>
+                                </button>
+                            </div>
+                            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                <button onclick="saveCurrentAsNewDeck()" style="background-color: #00897b; font-size: 12px; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
+                                    <span class="material-symbols-outlined" style="font-size: 15px;">save</span> 存為新組合
+                                </button>
+                                <button onclick="exportAllConfigAndData()" style="background-color: #3949ab; font-size: 12px; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
+                                    <span class="material-symbols-outlined" style="font-size: 15px;">file_download</span> 匯出備份
+                                </button>
+                                <button onclick="document.getElementById('importConfigFileInput').click()" style="background-color: #5e35b1; font-size: 12px; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
+                                    <span class="material-symbols-outlined" style="font-size: 15px;">file_upload</span> 匯入備份
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 雲端未登入提示卡片 -->
+                        <div style="background: #1b2420; border: 1px dashed #2e7d32; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between;">
+                            <div>
+                                <h4 style="margin: 0 0 8px 0; color: #a5d6a7; display: flex; align-items: center; gap: 6px; font-size: 1.05em;">
+                                    <span class="material-symbols-outlined" style="color: #4caf50;">cloud_off</span> 雲端儲存空間 (未登入)
+                                </h4>
+                                <p style="font-size: 12.5px; color: #aaa; margin: 0 0 10px 0; line-height: 1.5;">
+                                    登入專屬帳號後，系統將自動開啟專屬雲端空間，可自由將本地勾選的單字、組合上傳雲端，享受跨裝置同步！
+                                </p>
+                            </div>
+                            <div>
+                                <button onclick="window.location.href = getLoginHubUrl('login')" style="background: #2e7d32; color: white; border: none; padding: 8px 18px; border-radius: 20px; font-size: 13px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                                    <span class="material-symbols-outlined" style="font-size: 16px;">login</span> 立即登入以啟用雲端管理
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } else {
+                // 已登入會員模式：清楚區分本地與雲端，並提供選取上傳功能
+                const uNick = currentUser.nickname || currentUser.username || '專屬帳號';
+                container.innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #455a64; padding-bottom: 10px; margin-bottom: 15px; flex-wrap: wrap; gap: 8px;">
+                        <h3 style="margin: 0; color: #80cbc4; display: flex; align-items: center; gap: 8px; font-size: 1.2em;">
+                            <span class="material-symbols-outlined" style="color: #00acc1;">database</span> 資料管理中心 (區分本地與雲端)
+                        </h3>
+                        <div style="display: flex; align-items: center; gap: 10px; font-size: 12px;">
+                            <span style="background: rgba(76, 175, 80, 0.15); color: #81c784; padding: 4px 10px; border-radius: 12px; border: 1px solid #2e7d32; display: inline-flex; align-items: center; gap: 4px;">
+                                <span class="material-symbols-outlined" style="font-size: 15px; color: #4caf50;">cloud_done</span> 專屬雲端已連線：${escapeHtml(uNick)}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px;">
+                        <!-- ================= 左側：【本地儲存資料】 (Local Storage) ================= -->
+                        <div style="background: #1a2228; border: 1.5px solid #00838f; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between;">
+                            <div>
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                                    <h4 style="margin: 0; color: #80deea; display: flex; align-items: center; gap: 6px; font-size: 1.1em;">
+                                        <span class="material-symbols-outlined" style="color: #00acc1;">laptop_mac</span> 【本地儲存資料】
+                                    </h4>
+                                    <span style="font-size: 11.5px; color: #aaa;">保存在本機瀏覽器</span>
+                                </div>
+                                <div style="display: flex; gap: 14px; margin-bottom: 14px; font-size: 13px; color: #cfd8dc; flex-wrap: wrap; background: #263238; padding: 8px 12px; border-radius: 6px;">
+                                    <div>單字總數：<strong style="color: #64b5f6; font-size: 1.1em;">${localCount}</strong> 個</div>
+                                    <div>已勾選：<strong style="color: #4caf50; font-size: 1.1em;" id="localCheckedCountBadge">${checkedCount}</strong> 個</div>
+                                    <div>自訂組合：<strong style="color: #ce93d8; font-size: 1.1em;">${localDeckNames.length}</strong> 組</div>
+                                </div>
+
+                                <!-- 核心功能：本地選取上傳至雲端 -->
+                                <div style="background: rgba(0, 137, 123, 0.15); border: 1px solid #00897b; border-radius: 8px; padding: 12px; margin-bottom: 14px;">
+                                    <div style="font-size: 12.5px; font-weight: bold; color: #80cbc4; margin-bottom: 8px; display: flex; align-items: center; gap: 4px;">
+                                        <span class="material-symbols-outlined" style="font-size: 16px;">cloud_upload</span> 本地選取上傳功能：
+                                    </div>
+                                    <div style="display: flex; flex-direction: column; gap: 8px;">
+                                        <button onclick="uploadSelectedLocalWordsToCloud()" style="background-color: #2e7d32; color: white; border: none; padding: 8px 14px; font-size: 13px; font-weight: bold; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;" title="將目前在單字清單勾選的項目上傳並合併至雲端">
+                                            <span class="material-symbols-outlined" style="font-size: 18px;">cloud_upload</span> 上傳已勾選的本地單字至雲端
+                                        </button>
+                                        <div style="display: flex; gap: 6px; align-items: center;">
+                                            <select id="localDeckToUploadSelect" style="padding: 6px; font-size: 12px; flex: 1; border-radius: 6px;">
+                                                ${deckOptionsHtml}
+                                            </select>
+                                            <button onclick="uploadSelectedLocalDeckToCloud()" style="background-color: #00897b; color: white; border: none; padding: 6px 12px; font-size: 12px; font-weight: bold; border-radius: 6px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;">
+                                                <span class="material-symbols-outlined" style="font-size: 16px;">upload</span> 上傳組合
+                                            </button>
+                                        </div>
+                                        <button onclick="uploadAllLocalToCloud()" style="background-color: #1565c0; color: white; border: none; padding: 7px 14px; font-size: 12px; font-weight: bold; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                                            <span class="material-symbols-outlined" style="font-size: 16px;">backup</span> 一鍵完整備份本地至雲端
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- 本地組合與檔案管理 -->
+                                <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px;">
+                                    <select id="customDeckSelect" style="padding: 6px 8px; font-size: 12.5px; flex: 1; min-width: 130px; border-radius: 6px;">
+                                        ${deckOptionsHtml}
+                                    </select>
+                                    <button onclick="loadSelectedDeck()" style="background-color: #00acc1; font-size: 12px; padding: 6px 10px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
+                                        <span class="material-symbols-outlined" style="font-size: 15px;">playlist_add</span> 載入組合 (新增)
+                                    </button>
+                                    <button onclick="deleteSelectedDeck()" style="background-color: #e53935; font-size: 12px; padding: 6px 8px; border-radius: 6px;" title="刪除選取的組合">
+                                        <span class="material-symbols-outlined" style="font-size: 15px;">delete</span>
+                                    </button>
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 8px; flex-wrap: wrap; border-top: 1px solid #37474f; padding-top: 10px;">
+                                <button onclick="saveCurrentAsNewDeck()" style="background-color: #455a64; font-size: 12px; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
+                                    <span class="material-symbols-outlined" style="font-size: 15px;">save</span> 存為新組合
+                                </button>
+                                <button onclick="exportAllConfigAndData()" style="background-color: #3949ab; font-size: 12px; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
+                                    <span class="material-symbols-outlined" style="font-size: 15px;">file_download</span> 匯出備份
+                                </button>
+                                <button onclick="document.getElementById('importConfigFileInput').click()" style="background-color: #5e35b1; font-size: 12px; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
+                                    <span class="material-symbols-outlined" style="font-size: 15px;">file_upload</span> 匯入備份
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- ================= 右側：【雲端儲存空間】 (Cloud Storage) ================= -->
+                        <div style="background: #1a2620; border: 1.5px solid #2e7d32; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between;">
+                            <div>
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                                    <h4 style="margin: 0; color: #a5d6a7; display: flex; align-items: center; gap: 6px; font-size: 1.1em;">
+                                        <span class="material-symbols-outlined" style="color: #4caf50;">cloud</span> 【雲端儲存空間】
+                                    </h4>
+                                    <span style="font-size: 11.5px; color: #81c784;">伺服器獨立空間</span>
+                                </div>
+                                <div style="display: flex; gap: 14px; margin-bottom: 14px; font-size: 13px; color: #e8f5e9; flex-wrap: wrap; background: #233527; padding: 8px 12px; border-radius: 6px;">
+                                    <div>雲端單字：<strong style="color: #69f0ae; font-size: 1.1em;">${cloudWordsCount}</strong> 個</div>
+                                    <div>雲端組合：<strong style="color: #b9f6ca; font-size: 1.1em;">${cloudDecksCount}</strong> 組</div>
+                                    <div>最後同步：<span style="color: #a7ffeb; font-size: 0.9em;">${syncTimeStr}</span></div>
+                                </div>
+
+                                <!-- 雲端操作按鈕群 -->
+                                <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px;">
+                                    <button onclick="downloadCloudDataToLocal(true)" style="background-color: #00acc1; color: white; border: none; padding: 9px 14px; font-size: 13px; font-weight: bold; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                                        <span class="material-symbols-outlined" style="font-size: 18px;">cloud_download</span> 從雲端載入 (新增至本地單字庫)
+                                    </button>
+                                    <button onclick="downloadCloudDataToLocal(false)" style="background-color: #e65100; color: white; border: none; padding: 8px 14px; font-size: 12.5px; font-weight: bold; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                                        <span class="material-symbols-outlined" style="font-size: 17px;">sync</span> 從雲端完全還原 (覆蓋本地單字)
+                                    </button>
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 10px; flex-wrap: wrap; border-top: 1px solid #2e7d32; padding-top: 12px;">
+                                <button onclick="refreshCloudStorageData()" style="background-color: #37474f; color: white; border: none; padding: 6px 14px; font-size: 12px; font-weight: bold; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                                    <span class="material-symbols-outlined" style="font-size: 16px;">refresh</span> 重新整理雲端資訊
+                                </button>
+                                <button onclick="clearCloudDataConfirm()" style="background-color: #c62828; color: white; border: none; padding: 6px 14px; font-size: 12px; font-weight: bold; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                                    <span class="material-symbols-outlined" style="font-size: 16px;">delete_forever</span> 清空雲端存檔
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
         }
 
         updateCustomDeckSelect();
@@ -4856,6 +5278,7 @@
             renderPracticeHistory();
             renderSpellHistory();
             renderExamHistory();
+            updateDataManagementUI();
         });
 
         function closeEndScreenReviewModal() {
