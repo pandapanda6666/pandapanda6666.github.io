@@ -200,6 +200,30 @@
             }
         }
 
+    
+        /* 排行榜與歷史紀錄按鈕與篩選標籤樣式 */
+        .rank-filter-btn {
+            background: #263238;
+            color: #b0bec5;
+            border: 1px solid #455a64;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 12.5px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .rank-filter-btn:hover {
+            background: #37474f;
+            color: #fff;
+        }
+        .rank-filter-btn.active {
+            background: #f57f17;
+            color: #fff;
+            border-color: #ffb300;
+            box-shadow: 0 0 8px rgba(245, 127, 23, 0.5);
+        }
+
     </style>
     <style>
         body { max-width: 1200px; 
@@ -1053,7 +1077,7 @@
             </div>
 
             <!-- 模式篩選切換按鈕 -->
-            <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; align-items: center; justify-content: space-between;">
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; justify-content: space-between;">
                 <div style="display: flex; flex-wrap: wrap; gap: 8px;">
                     <button type="button" class="history-filter-btn active" data-filter="all" onclick="filterGlobalHistory('all')">全部紀錄</button>
                     <button type="button" class="history-filter-btn" data-filter="practice" onclick="filterGlobalHistory('practice')">練習模式</button>
@@ -1065,9 +1089,67 @@
                 </button>
             </div>
 
+            <!-- 紀錄下載與批次操作工具列 (支援下載所有紀錄或選取紀錄為文字報告或JSON) -->
+            <div style="background: #1e2a38; border: 1px solid #37474f; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <label style="cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #80deea; font-weight: bold; user-select: none;">
+                        <input type="checkbox" id="selectAllHistoryCheckbox" onchange="toggleSelectAllHistory(this.checked)" style="transform: scale(1.15);"> 全選本頁紀錄
+                    </label>
+                    <span id="selectedHistoryCountBadge" style="font-size: 12px; color: #b0bec5; background: #263238; padding: 2px 8px; border-radius: 10px; border: 1px solid #455a64;">已選取: 0 筆</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" onclick="downloadHistoryRecords('selected', 'txt')" style="background: #00897b; color: white; border: none; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                        <span class="material-symbols-outlined" style="font-size: 16px;">download</span> 下載所選 (文字報告)
+                    </button>
+                    <button type="button" onclick="downloadHistoryRecords('selected', 'json')" style="background: #0288d1; color: white; border: none; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                        <span class="material-symbols-outlined" style="font-size: 16px;">file_download</span> 下載所選 (JSON)
+                    </button>
+                    <button type="button" onclick="downloadHistoryRecords('all', 'txt')" style="background: #5e35b1; color: white; border: none; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                        <span class="material-symbols-outlined" style="font-size: 16px;">save_alt</span> 下載全部 (文字報告)
+                    </button>
+                    <button type="button" onclick="downloadHistoryRecords('all', 'json')" style="background: #3949ab; color: white; border: none; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                        <span class="material-symbols-outlined" style="font-size: 16px;">data_object</span> 下載全部 (JSON)
+                    </button>
+                </div>
+            </div>
+
             <!-- 歷史紀錄列表 -->
             <div id="globalHistoryListContainer" style="max-height: 60vh; overflow-y: auto; padding-right: 5px;">
                 <!-- 動態注入歷史作答清單 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 雲端榮譽排行榜 Modal (全域自訂排行榜視窗) -->
+    <div id="leaderboardModal" class="hidden" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.85); z-index: 10000; display: flex; justify-content: center; align-items: center; padding: 15px; box-sizing: border-box;">
+        <div style="background: #212529; border: 2px solid #f57f17; border-radius: 12px; width: 100%; max-width: 920px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.7);">
+            <!-- 頂部標題列 -->
+            <div style="background: #2e3c48; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #455a64;">
+                <h3 style="margin: 0; color: #ffd54f; display: flex; align-items: center; gap: 8px; font-size: 1.25em;">
+                    <span class="material-symbols-outlined" style="color: #ffb300;">leaderboard</span> 雲端即時榮譽排行榜
+                </h3>
+                <button type="button" onclick="closeLeaderboardModal()" style="background: transparent; border: none; color: #aaa; cursor: pointer; font-size: 24px; line-height: 1; padding: 4px;" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='#aaa'">&times;</button>
+            </div>
+            
+            <!-- 工具列：篩選與重新整理 -->
+            <div style="padding: 12px 20px; background: #1a222a; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid #37474f;">
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" class="rank-filter-btn active" data-mode="all" onclick="filterLeaderboard('all')">全部模式</button>
+                    <button type="button" class="rank-filter-btn" data-mode="spell" onclick="filterLeaderboard('spell')">填空遊戲</button>
+                    <button type="button" class="rank-filter-btn" data-mode="exam" onclick="filterLeaderboard('exam')">模擬考</button>
+                    <button type="button" class="rank-filter-btn" data-mode="practice" onclick="filterLeaderboard('practice')">練習測驗</button>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <span id="leaderboardSyncTimeBadge" style="font-size: 12px; color: #90caf9;">資料讀取中...</span>
+                    <button type="button" onclick="refreshCloudLeaderboard()" style="background: #37474f; color: white; border: none; border-radius: 6px; padding: 5px 12px; font-size: 12px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                        <span class="material-symbols-outlined" style="font-size: 16px;">refresh</span> 重新整理
+                    </button>
+                </div>
+            </div>
+
+            <!-- 排行榜清單主內容區 -->
+            <div id="leaderboardListContainer" style="padding: 15px 20px; overflow-y: auto; flex: 1; max-height: 60vh;">
+                <!-- 動態注入排行榜表格 -->
             </div>
         </div>
     </div>
@@ -1086,6 +1168,10 @@
             <!-- 隨時可點擊查看的完整歷史作答紀錄按鈕 -->
             <button id="btnOpenGlobalHistory" type="button" onclick="openGlobalHistoryModal()" style="background: #00838f; color: white; border: none; border-radius: 20px; padding: 6px 16px; font-size: 13px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: transform 0.15s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
                 <span class="material-symbols-outlined" style="font-size: 17px;">history</span> 作答紀錄
+            </button>
+            <!-- 隨時可點擊查看的雲端排行榜按鈕 -->
+            <button id="btnOpenLeaderboard" type="button" onclick="openLeaderboardModal()" style="background: #f57f17; color: white; border: none; border-radius: 20px; padding: 6px 16px; font-size: 13px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: transform 0.15s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
+                <span class="material-symbols-outlined" style="font-size: 17px;">leaderboard</span> 雲端排行榜
             </button>
         </div>
         
@@ -1381,7 +1467,10 @@
             <h3 style="margin-top: 40px; color: #ffb74d;"><span class="material-symbols-outlined">history</span> 歷史作答紀錄 (點擊可查看結束時的畫面)</h3>
             <div id="practiceHistoryContainer" style="max-height: 250px; overflow-y: auto; background: #222; padding: 10px; border-radius: 8px; text-align: left; font-size: 0.95em; margin-bottom: 20px; border: 1px solid #444;"></div>
             
-            <button onclick="updatePracticeView()" style="background-color: #ba68c8; font-size: 1.2em; padding: 10px 30px; margin-top: 20px; border-radius: 20px;"><span class="material-symbols-outlined">sync</span> 重新測驗</button>
+            <div style="display: flex; justify-content: center; gap: 15px; flex-wrap: wrap; margin-top: 20px;">
+                <button onclick="updatePracticeView()" style="background-color: #ba68c8; font-size: 1.2em; padding: 10px 30px; border-radius: 20px;"><span class="material-symbols-outlined">sync</span> 重新測驗</button>
+                <button onclick="openLeaderboardModal('practice')" style="background-color: #f57f17; font-size: 1.2em; padding: 10px 25px; border-radius: 20px; color: white; border: none; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined">leaderboard</span> 查看雲端排行榜</button>
+            </div>
         </div>
     </div>
 
@@ -1474,7 +1563,10 @@
             <h3 style="margin-top: 40px; color: #ffb74d;"><span class="material-symbols-outlined">history</span> 歷史作答紀錄 (點擊可查看結束時的畫面)</h3>
             <div id="spellHistoryContainer" style="max-height: 250px; overflow-y: auto; background: #222; padding: 10px; border-radius: 8px; text-align: left; font-size: 0.95em; margin-bottom: 20px; border: 1px solid #444;"></div>
             
-            <button onclick="initSpellGameView()" style="background-color: #ba68c8; font-size: 1.2em; padding: 10px 30px; margin-top: 20px; border-radius: 20px;"><span class="material-symbols-outlined">sync</span> 重新測驗</button>
+            <div style="display: flex; justify-content: center; gap: 15px; flex-wrap: wrap; margin-top: 20px;">
+                <button onclick="initSpellGameView()" style="background-color: #ba68c8; font-size: 1.2em; padding: 10px 30px; border-radius: 20px;"><span class="material-symbols-outlined">sync</span> 重新測驗</button>
+                <button onclick="openLeaderboardModal('spell')" style="background-color: #f57f17; font-size: 1.2em; padding: 10px 25px; border-radius: 20px; color: white; border: none; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined">leaderboard</span> 查看雲端排行榜</button>
+            </div>
         </div>
     </div>
 
@@ -1586,6 +1678,7 @@
 
             <div style="margin-top: 30px; display: flex; justify-content: center; gap: 15px; flex-wrap: wrap;">
                 <button onclick="initExamView()" style="background-color: #ba68c8; font-size: 1.2em; padding: 12px 30px; border-radius: 20px;"><span class="material-symbols-outlined">sync</span> 再次測驗</button>
+                <button onclick="openLeaderboardModal('exam')" style="background-color: #f57f17; font-size: 1.2em; padding: 12px 25px; border-radius: 20px; color: white; border: none; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined">leaderboard</span> 查看雲端排行榜</button>
                 <button onclick="switchTab('add')" style="background-color: #455a64; font-size: 1.2em; padding: 12px 30px; border-radius: 20px;"><span class="material-symbols-outlined">home</span> 返回單字庫</button>
             </div>
         </div>
@@ -2703,6 +2796,16 @@
             if (typeof saveCloudData === 'function') {
                 saveCloudData(`完成了練習模式測驗，得分：${finalScore}分`);
             }
+            if (typeof submitScoreToLeaderboard === 'function') {
+                submitScoreToLeaderboard({
+                    score: finalScore,
+                    mode: 'practice',
+                    modeName: '練習測驗',
+                    totalCount: answeredCount,
+                    correctCount: correctCount,
+                    errorCount: errorCount
+                });
+            }
             
             if (finalScore >= 60) playVictorySound();
             else playFailureSound();
@@ -3163,6 +3266,16 @@
             renderSpellHistory();
             if (typeof saveAppData === 'function') {
                 saveAppData(`完成了填空遊戲測驗，得分：${spellScore}分`);
+            }
+            if (typeof submitScoreToLeaderboard === 'function') {
+                submitScoreToLeaderboard({
+                    score: spellScore,
+                    mode: 'spell',
+                    modeName: '填空遊戲',
+                    totalCount: answeredCount,
+                    correctCount: correctCount,
+                    errorCount: errorCount
+                });
             }
             
             if (spellScore >= 60) playVictorySound();
@@ -4036,7 +4149,60 @@
             });
         }
 
-        // 雲端資料載入 (登入時自動執行，採累加合併去重)
+        // ========================================================
+        // 5. 雲端多裝置獨立存檔與帳號共用區系統 (本地與雲端完全分開、互不干擾)
+        // ========================================================
+
+        // 1. 裝置名稱識別管理
+        function getDeviceName() {
+            let name = localStorage.getItem('panda_review_device_name');
+            if (!name || !name.trim()) {
+                let isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.innerWidth <= 1024);
+                let type = isMobile ? '手機/平板' : (navigator.userAgent.includes('Windows') ? 'Windows電腦' : '個人電腦');
+                let rand = Math.random().toString(36).substr(2, 4).toUpperCase();
+                name = `${type} [${rand}]`;
+                localStorage.setItem('panda_review_device_name', name);
+            }
+            return name.trim();
+        }
+
+        function updateDeviceNamePrompt() {
+            let current = getDeviceName();
+            showCustomPrompt('請輸入本裝置自訂名稱 (例如: 我的筆電、客廳電腦、隨身手機)：', current, function(val) {
+                if (val && val.trim()) {
+                    localStorage.setItem('panda_review_device_name', val.trim());
+                    updateDataManagementUI();
+                    showCustomToast('本裝置名稱已更新為：' + val.trim());
+                }
+            });
+        }
+
+        // 2. 雲端資料正規化 (支援 devices 與 shared，並相容舊版資料)
+        function normalizeCloudData(raw) {
+            if (!raw || typeof raw !== 'object') {
+                return { devices: {}, shared: { words: [], customWordDecks: {}, updatedAt: 0 } };
+            }
+            let normalized = {
+                devices: (raw.devices && typeof raw.devices === 'object') ? raw.devices : {},
+                shared: (raw.shared && typeof raw.shared === 'object') ? raw.shared : { words: [], customWordDecks: {}, updatedAt: 0 }
+            };
+            // 向後相容：若舊版資料單字直接在頂層，自動轉移至 devices['舊版備份裝置']
+            if (Array.isArray(raw.words) && raw.words.length > 0) {
+                let legacyKey = '舊版備份裝置';
+                if (!normalized.devices[legacyKey]) {
+                    normalized.devices[legacyKey] = {
+                        deviceName: legacyKey,
+                        words: raw.words,
+                        customWordDecks: raw.customWordDecks || {},
+                        updatedAt: raw.updatedAt || Date.now(),
+                        dateStr: raw.updatedAt ? new Date(raw.updatedAt).toLocaleString() : '未知時間'
+                    };
+                }
+            }
+            return normalized;
+        }
+
+        // 3. 雲端資料載入 (登入時只查詢雲端狀態供檢視，絕對不自動覆蓋或合併本地單字庫！)
         function loadCloudData() {
             if (!socket || !socket.connected || !currentUser) {
                 updateStorageStatusUI(false);
@@ -4045,226 +4211,252 @@
             }
             updateStorageStatusUI(true);
             fetchCloudData((data) => {
-                if (data) {
-                    let hasContent = false;
-                    // 雲端單字合併新增 (去重)
-                    if (Array.isArray(data.words) && data.words.length > 0) {
-                        const existingKeys = new Set(words.map(w => `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`));
-                        let added = 0;
-                        data.words.forEach(item => {
-                            const key = `${(item.word || '').trim().toLowerCase()}__${(item.translation || '').trim()}`;
-                            if (!existingKeys.has(key)) {
-                                words.push(JSON.parse(JSON.stringify(item)));
-                                existingKeys.add(key);
-                                added++;
-                            }
-                        });
-                        practiceWords = [...words];
-                        localStorage.setItem('english_flashcards_data', JSON.stringify(words));
-                        updateWordList();
-                        hasContent = true;
-                    }
-                    // 雲端自訂組合合併新增 (去重)
-                    if (data.customWordDecks && typeof data.customWordDecks === 'object' && Object.keys(data.customWordDecks).length > 0) {
-                        for (const [deckName, deckWords] of Object.entries(data.customWordDecks)) {
-                            if (Array.isArray(deckWords)) {
-                                if (!customWordDecks[deckName]) {
-                                    customWordDecks[deckName] = JSON.parse(JSON.stringify(deckWords));
-                                } else {
-                                    const currentDeckKeys = new Set(customWordDecks[deckName].map(w => `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`));
-                                    deckWords.forEach(w => {
-                                        const key = `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`;
-                                        if (!currentDeckKeys.has(key)) {
-                                            customWordDecks[deckName].push(JSON.parse(JSON.stringify(w)));
-                                            currentDeckKeys.add(key);
-                                        }
-                                    });
-                                }
-                            }
-                        }
-                        localStorage.setItem('customWordDecks', JSON.stringify(customWordDecks));
-                        updateCustomDeckSelect();
-                        hasContent = true;
-                    }
-                    // 歷史紀錄合併新增
-                    ['practiceHistory', 'spellHistory', 'examHistory'].forEach(hKey => {
-                        if (Array.isArray(data[hKey])) {
-                            let curHist = JSON.parse(localStorage.getItem(hKey) || '[]');
-                            let existingIds = new Set(curHist.map(h => h.id || h.date));
-                            data[hKey].forEach(hItem => {
-                                let id = hItem.id || hItem.date;
-                                if (!existingIds.has(id)) {
-                                    curHist.push(hItem);
-                                    existingIds.add(id);
-                                }
-                            });
-                            localStorage.setItem(hKey, JSON.stringify(curHist));
-                            hasContent = true;
-                        }
-                    });
-                    renderPracticeHistory();
-                    renderSpellHistory();
-                    renderExamHistory();
-
-                    if (!hasContent && words.length > 0) {
-                        saveAppData('初次同步本地資料至雲端帳號');
-                    } else if (hasContent) {
-                        showCustomToast('已成功載入並同步帳號雲端資料！');
-                    }
-                } else {
-                    if (words.length > 0) {
-                        saveAppData('初次同步本地資料至雲端帳號');
-                    }
-                }
+                cachedCloudData = normalizeCloudData(data);
                 updateDataManagementUI();
             });
         }
 
-        // ------------------ 資料管理功能 (本地與雲端區分、本地選取上傳) ------------------
-
-        // 1. 上傳目前已勾選的本地單字至雲端
-        function uploadSelectedLocalWordsToCloud() {
+        // 4. 上傳本裝置單字庫至雲端 (獨立 Slot，絕不覆蓋其他裝置)
+        function uploadCurrentDeviceToCloud() {
             if (!currentUser) {
-                showCustomAlert('請先登入專屬帳號後再執行雲端上傳！');
+                showCustomAlert('請先登入專屬帳號後再執行本裝置雲端備份！');
                 return;
             }
-            const selectedWords = words.filter(w => w.checked);
-            if (selectedWords.length === 0) {
-                showCustomAlert('目前尚未勾選任何本地單字！請先在下方單字清單中勾選要上傳的單字。');
-                return;
-            }
-            showCustomConfirm(`確定要將目前已勾選的 ${selectedWords.length} 個本地單字上傳至您的雲端帳號空間嗎？`, function() {
-                fetchCloudData((cloudData) => {
-                    let baseData = cloudData ? JSON.parse(JSON.stringify(cloudData)) : getCompleteAppState();
-                    if (!Array.isArray(baseData.words)) baseData.words = [];
-                    
-                    const cloudWordKeys = new Set(baseData.words.map(w => `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`));
-                    let addedCount = 0;
-                    selectedWords.forEach(w => {
-                        const key = `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`;
-                        if (!cloudWordKeys.has(key)) {
-                            baseData.words.push(JSON.parse(JSON.stringify(w)));
-                            cloudWordKeys.add(key);
-                            addedCount++;
-                        }
-                    });
-                    baseData.updatedAt = Date.now();
+            const devName = getDeviceName();
+            showCustomConfirm(`確定要將目前的本地單字庫 (${words.length} 個單字) 與所有自訂組合，上傳儲存至本裝置的雲端專屬存檔「${devName}」嗎？\n(此動作獨立儲存，絕不干擾其他裝置的雲端資料)`, function() {
+                fetchCloudData((cloudRaw) => {
+                    let cloudData = normalizeCloudData(cloudRaw);
+                    cloudData.devices[devName] = {
+                        deviceName: devName,
+                        words: JSON.parse(JSON.stringify(words)),
+                        customWordDecks: JSON.parse(JSON.stringify(customWordDecks)),
+                        updatedAt: Date.now(),
+                        dateStr: new Date().toLocaleString()
+                    };
+                    cloudData.updatedAt = Date.now();
 
                     const targetAppId = getUserAppId();
-                    socket.emit('saveAppData', { appId: targetAppId, data: baseData, projectName: `英文複習庫 (${currentUser.nickname || currentUser.username})` });
-                    socket.emit('saveAppData', { appId: 'review-english', data: baseData });
-                    cachedCloudData = baseData;
+                    socket.emit('saveAppData', { appId: targetAppId, data: cloudData, projectName: `英文複習庫 (${currentUser.nickname || currentUser.username})` });
+                    cachedCloudData = cloudData;
                     updateDataManagementUI();
-                    showCustomAlert(`成功上傳所選單字至雲端！\n新增上傳：${addedCount} 個單字\n雲端單字總數：${baseData.words.length} 個。`);
+                    showCustomAlert(`已成功將本裝置「${devName}」的單字庫 (${words.length} 字) 上傳儲存至雲端！\n其他裝置與共用區資料完全不受影響。`);
                 });
             });
         }
 
-        // 2. 上傳所選的單字組合至雲端
-        function uploadSelectedLocalDeckToCloud() {
-            if (!currentUser) {
-                showCustomAlert('請先登入專屬帳號後再執行雲端上傳！');
-                return;
-            }
-            const sel = document.getElementById('localDeckToUploadSelect');
-            const deckName = sel ? sel.value : '';
-            if (!deckName) {
-                showCustomAlert('請先由下拉選單選取要上傳的單字組合！');
-                return;
-            }
-            if (!customWordDecks[deckName]) {
-                showCustomAlert(`找不到單字組合「${deckName}」！`);
-                return;
-            }
-            const deckWords = customWordDecks[deckName];
-            showCustomConfirm(`確定要將本地組合「${deckName}」(共 ${deckWords.length} 個單字) 上傳至雲端空間嗎？`, function() {
-                fetchCloudData((cloudData) => {
-                    let baseData = cloudData ? JSON.parse(JSON.stringify(cloudData)) : getCompleteAppState();
-                    if (!baseData.customWordDecks) baseData.customWordDecks = {};
-                    baseData.customWordDecks[deckName] = JSON.parse(JSON.stringify(deckWords));
-                    baseData.updatedAt = Date.now();
-
-                    const targetAppId = getUserAppId();
-                    socket.emit('saveAppData', { appId: targetAppId, data: baseData });
-                    socket.emit('saveAppData', { appId: 'review-english', data: baseData });
-                    cachedCloudData = baseData;
-                    updateDataManagementUI();
-                    showCustomAlert(`單字組合「${deckName}」已成功上傳至雲端！`);
-                });
-            });
-        }
-
-        // 3. 一鍵完整備份本地至雲端
-        function uploadAllLocalToCloud() {
-            if (!currentUser) {
-                showCustomAlert('請先登入專屬帳號後再執行雲端備份！');
-                return;
-            }
-            showCustomConfirm(`確定要將本地的所有單字 (${words.length} 個)、所有自訂組合與作答歷史紀錄完整同步備份至雲端帳號嗎？`, function() {
-                saveAppData('使用者手動執行完整本地上傳雲端');
-                showCustomAlert(`本地資料已成功完整同步上傳至雲端專屬空間！\n目前雲端單字總數：${words.length} 個。`);
-            });
-        }
-
-        // 4. 自雲端載入至本地 (支援累加新增與完全覆蓋)
-        function downloadCloudDataToLocal(isAppend) {
+        // 5. 發布資料至「帳號共用區」 (不同裝置皆可存取)
+        function uploadToSharedSpace(mode, targetKey) {
             if (!currentUser) {
                 showCustomAlert('請先登入專屬帳號！');
                 return;
             }
-            fetchCloudData((cloudData) => {
-                if (!cloudData || (!Array.isArray(cloudData.words) && !cloudData.customWordDecks)) {
-                    showCustomAlert('目前雲端空間尚無單字資料！');
-                    return;
-                }
-                if (isAppend) {
-                    let addedCount = 0;
-                    if (Array.isArray(cloudData.words)) {
-                        const existingKeys = new Set(words.map(w => `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`));
-                        cloudData.words.forEach(item => {
-                            const key = `${(item.word || '').trim().toLowerCase()}__${(item.translation || '').trim()}`;
-                            if (!existingKeys.has(key)) {
-                                words.push(JSON.parse(JSON.stringify(item)));
-                                existingKeys.add(key);
-                                addedCount++;
+            const devName = getDeviceName();
+            fetchCloudData((cloudRaw) => {
+                let cloudData = normalizeCloudData(cloudRaw);
+                if (!cloudData.shared) cloudData.shared = { words: [], customWordDecks: {}, updatedAt: 0 };
+                if (!Array.isArray(cloudData.shared.words)) cloudData.shared.words = [];
+                if (!cloudData.shared.customWordDecks) cloudData.shared.customWordDecks = {};
+
+                if (mode === 'allWords') {
+                    showCustomConfirm(`確定要將目前單字區的所有單字 (${words.length} 個) 發布至「帳號共用區」嗎？\n(不同裝置均可從共用區載入這些單字，採累加去重方式放入)`, function() {
+                        const existingKeys = new Set(cloudData.shared.words.map(w => `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`));
+                        let addCount = 0;
+                        words.forEach(w => {
+                            const k = `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`;
+                            if (!existingKeys.has(k)) {
+                                cloudData.shared.words.push(JSON.parse(JSON.stringify(w)));
+                                existingKeys.add(k);
+                                addCount++;
                             }
                         });
-                        practiceWords = [...words];
-                        saveWords();
-                    }
-                    if (cloudData.customWordDecks) {
-                        for (const [dName, dWords] of Object.entries(cloudData.customWordDecks)) {
-                            if (!customWordDecks[dName]) {
-                                customWordDecks[dName] = JSON.parse(JSON.stringify(dWords));
-                            }
-                        }
-                        localStorage.setItem('customWordDecks', JSON.stringify(customWordDecks));
-                        updateCustomDeckSelect();
-                    }
-                    updateWordList();
-                    updateDataManagementUI();
-                    showCustomAlert(`已成功從雲端新增載入！\n新增：${addedCount} 個單字\n目前本地單字總數：${words.length} 個。`);
-                } else {
-                    showCustomConfirm('確定要以雲端資料「完全覆蓋」本地單字庫嗎？本地未同步的新增單字將會被取代！', function() {
-                        if (Array.isArray(cloudData.words)) {
-                            words = JSON.parse(JSON.stringify(cloudData.words));
-                            practiceWords = [...words];
-                            saveWords();
-                        }
-                        if (cloudData.customWordDecks) {
-                            customWordDecks = JSON.parse(JSON.stringify(cloudData.customWordDecks));
-                            localStorage.setItem('customWordDecks', JSON.stringify(customWordDecks));
-                            updateCustomDeckSelect();
-                        }
-                        updateWordList();
+                        cloudData.shared.updatedAt = Date.now();
+                        cloudData.shared.dateStr = new Date().toLocaleString();
+                        cloudData.shared.lastUpdatedBy = devName;
+                        cloudData.updatedAt = Date.now();
+
+                        const targetAppId = getUserAppId();
+                        socket.emit('saveAppData', { appId: targetAppId, data: cloudData });
+                        cachedCloudData = cloudData;
                         updateDataManagementUI();
-                        showCustomAlert(`已成功以雲端資料覆蓋還原本地單字庫！目前單字數：${words.length} 個。`);
+                        showCustomAlert(`已成功將 ${addCount} 個單字累加發布至帳號共用區！\n目前共用區單字總數：${cloudData.shared.words.length} 個。`);
+                    });
+                } else if (mode === 'checkedWords') {
+                    const checked = words.filter(w => w.checked);
+                    if (checked.length === 0) {
+                        showCustomAlert('目前沒有勾選任何單字！請先在單字列表中勾選單字。');
+                        return;
+                    }
+                    showCustomConfirm(`確定要將已勾選的 ${checked.length} 個單字發布至「帳號共用區」嗎？`, function() {
+                        const existingKeys = new Set(cloudData.shared.words.map(w => `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`));
+                        let addCount = 0;
+                        checked.forEach(w => {
+                            const k = `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`;
+                            if (!existingKeys.has(k)) {
+                                cloudData.shared.words.push(JSON.parse(JSON.stringify(w)));
+                                existingKeys.add(k);
+                                addCount++;
+                            }
+                        });
+                        cloudData.shared.updatedAt = Date.now();
+                        cloudData.shared.dateStr = new Date().toLocaleString();
+                        cloudData.shared.lastUpdatedBy = devName;
+                        cloudData.updatedAt = Date.now();
+
+                        const targetAppId = getUserAppId();
+                        socket.emit('saveAppData', { appId: targetAppId, data: cloudData });
+                        cachedCloudData = cloudData;
+                        updateDataManagementUI();
+                        showCustomAlert(`已成功將勾選的 ${addCount} 個單字發布至帳號共用區！\n目前共用區單字總數：${cloudData.shared.words.length} 個。`);
+                    });
+                } else if (mode === 'deck') {
+                    if (!targetKey || !customWordDecks[targetKey]) {
+                        showCustomAlert('找不到指定的自訂組合！');
+                        return;
+                    }
+                    const deckWords = customWordDecks[targetKey];
+                    showCustomConfirm(`確定要將自訂組合「${targetKey}」(${deckWords.length} 字) 發布至「帳號共用區」嗎？`, function() {
+                        cloudData.shared.customWordDecks[targetKey] = JSON.parse(JSON.stringify(deckWords));
+                        cloudData.shared.updatedAt = Date.now();
+                        cloudData.shared.dateStr = new Date().toLocaleString();
+                        cloudData.shared.lastUpdatedBy = devName;
+                        cloudData.updatedAt = Date.now();
+
+                        const targetAppId = getUserAppId();
+                        socket.emit('saveAppData', { appId: targetAppId, data: cloudData });
+                        cachedCloudData = cloudData;
+                        updateDataManagementUI();
+                        showCustomAlert(`自訂組合「${targetKey}」已發布至帳號共用區！其他裝置均可隨時載入此組合。`);
                     });
                 }
             });
         }
 
-        // 5. 重新整理雲端資料資訊
+        // 6. 分開載入至共用單字區 (一律採累加新增去重，保留勾選狀態)
+        function loadFromCloudSource(sourceType, targetParam) {
+            if (!currentUser) {
+                showCustomAlert('請先登入專屬帳號！');
+                return;
+            }
+            fetchCloudData((cloudRaw) => {
+                let cloudData = normalizeCloudData(cloudRaw);
+                let srcWords = [];
+                let srcDecks = {};
+                let srcTitle = '';
+
+                if (sourceType === 'currentDevice') {
+                    const devName = getDeviceName();
+                    const devData = cloudData.devices[devName];
+                    if (!devData || (!Array.isArray(devData.words) && !devData.customWordDecks)) {
+                        showCustomAlert(`本裝置「${devName}」在雲端尚無存檔資料！您可以先點擊「上傳至本裝置雲端存檔」進行備份。`);
+                        return;
+                    }
+                    srcWords = devData.words || [];
+                    srcDecks = devData.customWordDecks || {};
+                    srcTitle = `本裝置雲端存檔 (${devName})`;
+                } else if (sourceType === 'otherDevice') {
+                    if (!targetParam) {
+                        showCustomAlert('請先選取要載入的其他裝置！');
+                        return;
+                    }
+                    const devData = cloudData.devices[targetParam];
+                    if (!devData || (!Array.isArray(devData.words) && !devData.customWordDecks)) {
+                        showCustomAlert(`裝置「${targetParam}」在雲端無單字資料！`);
+                        return;
+                    }
+                    srcWords = devData.words || [];
+                    srcDecks = devData.customWordDecks || {};
+                    srcTitle = `其他裝置存檔 (${targetParam})`;
+                } else if (sourceType === 'shared') {
+                    const sh = cloudData.shared;
+                    if (!sh || (!Array.isArray(sh.words) && !sh.customWordDecks) || (sh.words.length === 0 && Object.keys(sh.customWordDecks || {}).length === 0)) {
+                        showCustomAlert('帳號共用區目前尚無單字資料！任何裝置均可點擊「發布至帳號共用區」將單字分享至此。');
+                        return;
+                    }
+                    srcWords = sh.words || [];
+                    srcDecks = sh.customWordDecks || {};
+                    srcTitle = '帳號共用區';
+                }
+
+                let addCount = 0;
+                const existingKeys = new Set(words.map(w => `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`));
+                srcWords.forEach(w => {
+                    const k = `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`;
+                    if (!existingKeys.has(k)) {
+                        words.push(JSON.parse(JSON.stringify(w)));
+                        existingKeys.add(k);
+                        addCount++;
+                    }
+                });
+
+                // 合併自訂組合
+                let deckAddCount = 0;
+                if (srcDecks && typeof srcDecks === 'object') {
+                    for (const [dName, dWords] of Object.entries(srcDecks)) {
+                        if (Array.isArray(dWords)) {
+                            if (!customWordDecks[dName]) {
+                                customWordDecks[dName] = JSON.parse(JSON.stringify(dWords));
+                                deckAddCount++;
+                            } else {
+                                const curKeys = new Set(customWordDecks[dName].map(dw => `${(dw.word || '').trim().toLowerCase()}__${(dw.translation || '').trim()}`));
+                                dWords.forEach(dw => {
+                                    const dk = `${(dw.word || '').trim().toLowerCase()}__${(dw.translation || '').trim()}`;
+                                    if (!curKeys.has(dk)) {
+                                        customWordDecks[dName].push(JSON.parse(JSON.stringify(dw)));
+                                        curKeys.add(dk);
+                                    }
+                                });
+                            }
+                        }
+                    }
+                    localStorage.setItem('customWordDecks', JSON.stringify(customWordDecks));
+                    updateCustomDeckSelect();
+                }
+
+                practiceWords = [...words];
+                saveWords();
+                updateWordList();
+                updateDataManagementUI();
+
+                showCustomAlert(`已成功從【${srcTitle}】新增載入！\n新增單字：${addCount} 個\n新增自訂組合：${deckAddCount} 組\n目前共用單字工作區總數：${words.length} 個。`);
+            });
+        }
+
+        // 7. 清除指定裝置的雲端備份
+        function clearDeviceCloudDataConfirm() {
+            if (!currentUser) return;
+            const devName = getDeviceName();
+            showCustomConfirm(`確定要刪除本裝置「${devName}」在雲端的專屬存檔嗎？此動作不影響本機單字與其他裝置。\n若要清空請確定。`, function() {
+                fetchCloudData((cloudRaw) => {
+                    let cloudData = normalizeCloudData(cloudRaw);
+                    if (cloudData.devices && cloudData.devices[devName]) {
+                        delete cloudData.devices[devName];
+                        const targetAppId = getUserAppId();
+                        socket.emit('saveAppData', { appId: targetAppId, data: cloudData });
+                        cachedCloudData = cloudData;
+                        updateDataManagementUI();
+                        showCustomAlert(`已清除本裝置「${devName}」在雲端的存檔。`);
+                    }
+                });
+            });
+        }
+
+        // 8. 清空帳號共用區
+        function clearSharedCloudDataConfirm() {
+            if (!currentUser) return;
+            showCustomConfirm('確定要清空「帳號共用區」的所有資料嗎？其他裝置將無法再從共用區下載資料。', function() {
+                fetchCloudData((cloudRaw) => {
+                    let cloudData = normalizeCloudData(cloudRaw);
+                    cloudData.shared = { words: [], customWordDecks: {}, updatedAt: Date.now(), lastUpdatedBy: getDeviceName(), dateStr: new Date().toLocaleString() };
+                    const targetAppId = getUserAppId();
+                    socket.emit('saveAppData', { appId: targetAppId, data: cloudData });
+                    cachedCloudData = cloudData;
+                    updateDataManagementUI();
+                    showCustomAlert('帳號共用區已清空。');
+                });
+            });
+        }
+
+        // 9. 重新整理雲端資料
         function refreshCloudStorageData() {
             if (!currentUser) {
                 showCustomToast('訪客模式無法查詢雲端資訊');
@@ -4272,41 +4464,35 @@
             }
             showCustomToast('正在自伺服器查詢雲端最新資訊...');
             fetchCloudData((data) => {
+                cachedCloudData = normalizeCloudData(data);
                 updateDataManagementUI();
                 showCustomToast('雲端資訊已更新完畢！');
             });
         }
 
-        // 6. 清空雲端存檔
-        function clearCloudDataConfirm() {
-            if (!currentUser) {
-                showCustomAlert('請先登入帳號！');
-                return;
-            }
-            showCustomConfirm('危險動作警告：確定要清空雲端空間的所有資料嗎？此動作無法復原！', function() {
-                const emptyPayload = { words: [], customWordDecks: {}, practiceHistory: [], spellHistory: [], examHistory: [], updatedAt: Date.now() };
-                const targetAppId = getUserAppId();
-                socket.emit('saveAppData', { appId: targetAppId, data: emptyPayload });
-                socket.emit('saveAppData', { appId: 'review-english', data: emptyPayload });
-                cachedCloudData = emptyPayload;
-                updateDataManagementUI();
-                showCustomAlert('雲端空間之單字與紀錄已清空。');
-            });
-        }
-
-        // 7. 動態渲染「資料管理」介面 (依登入狀態區分本地與雲端)
+        // 10. 動態渲染「資料管理中心」介面 (清楚劃分本地與雲端多裝置、共用區)
         function updateDataManagementUI() {
             const container = document.getElementById('dataManagementContainer');
             if (!container) return;
 
+            const myDevice = getDeviceName();
             const localCount = words.length;
             const checkedCount = words.filter(w => w.checked).length;
             const localDeckNames = Object.keys(customWordDecks);
 
             const isCloud = !!(currentUser && socket && socket.connected);
-            const cloudWordsCount = cachedCloudData && Array.isArray(cachedCloudData.words) ? cachedCloudData.words.length : '讀取中...';
-            const cloudDecksCount = cachedCloudData && cachedCloudData.customWordDecks ? Object.keys(cachedCloudData.customWordDecks).length : '0';
-            const syncTimeStr = cachedCloudData && cachedCloudData.updatedAt ? new Date(cachedCloudData.updatedAt).toLocaleTimeString() : '尚未同步';
+            const cloud = cachedCloudData ? normalizeCloudData(cachedCloudData) : { devices: {}, shared: { words: [] } };
+
+            let myDevCloudData = cloud.devices[myDevice] || null;
+            let myDevWordCount = myDevCloudData && Array.isArray(myDevCloudData.words) ? myDevCloudData.words.length : '無存檔';
+            let myDevTimeStr = myDevCloudData && myDevCloudData.dateStr ? myDevCloudData.dateStr : (myDevCloudData && myDevCloudData.updatedAt ? new Date(myDevCloudData.updatedAt).toLocaleTimeString() : '尚未備份');
+
+            let sharedWordsCount = cloud.shared && Array.isArray(cloud.shared.words) ? cloud.shared.words.length : 0;
+            let sharedDecksCount = cloud.shared && cloud.shared.customWordDecks ? Object.keys(cloud.shared.customWordDecks).length : 0;
+            let sharedTimeStr = cloud.shared && cloud.shared.dateStr ? cloud.shared.dateStr : (cloud.shared && cloud.shared.updatedAt ? new Date(cloud.shared.updatedAt).toLocaleTimeString() : '尚未發布');
+
+            // 取得所有其他裝置列表
+            let otherDeviceNames = Object.keys(cloud.devices || {}).filter(d => d !== myDevice);
 
             let deckOptionsHtml = '<option value="">-- 選取自訂組合 --</option>';
             localDeckNames.forEach(name => {
@@ -4314,185 +4500,204 @@
             });
 
             if (!isCloud) {
-                // 未登入訪客模式
+                // 訪客未登入模式
                 container.innerHTML = `
                     <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #455a64; padding-bottom: 10px; margin-bottom: 15px; flex-wrap: wrap; gap: 8px;">
                         <h3 style="margin: 0; color: #80cbc4; display: flex; align-items: center; gap: 8px; font-size: 1.2em;">
-                            <span class="material-symbols-outlined" style="color: #00acc1;">database</span> 資料管理 (本地模式)
+                            <span class="material-symbols-outlined" style="color: #00acc1;">database</span> 資料管理中心 (本地離線模式)
                         </h3>
-                        <span style="font-size: 12px; background: rgba(255, 183, 77, 0.15); color: #ffb74d; padding: 4px 10px; border-radius: 12px; border: 1px solid #ffa726; display: inline-flex; align-items: center; gap: 4px;">
-                            <span class="material-symbols-outlined" style="font-size: 15px;">hard_drive</span> 本地離線儲存中
-                        </span>
-                    </div>
-
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px; margin-bottom: 15px;">
-                        <!-- 本地儲存資料卡片 -->
-                        <div style="background: #1e262c; border: 1px solid #37474f; border-radius: 10px; padding: 14px;">
-                            <h4 style="margin: 0 0 10px 0; color: #81d4fa; display: flex; align-items: center; gap: 6px; font-size: 1.05em;">
-                                <span class="material-symbols-outlined">folder</span> 本地儲存資料
-                            </h4>
-                            <div style="display: flex; gap: 12px; margin-bottom: 12px; font-size: 13px; color: #ccc; flex-wrap: wrap;">
-                                <div>單字總數：<strong style="color: #64b5f6;">${localCount}</strong> 個</div>
-                                <div>已勾選：<strong style="color: #4caf50;">${checkedCount}</strong> 個</div>
-                                <div>組合數：<strong style="color: #ba68c8;">${localDeckNames.length}</strong> 個</div>
-                            </div>
-                            <!-- 本地組合操作 -->
-                            <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px;">
-                                <select id="customDeckSelect" style="padding: 6px 10px; font-size: 13px; flex: 1; min-width: 140px; border-radius: 6px;">
-                                    ${deckOptionsHtml}
-                                </select>
-                                <button onclick="loadSelectedDeck()" style="background-color: #00acc1; font-size: 12px; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;" title="將此組合單字新增至清單">
-                                    <span class="material-symbols-outlined" style="font-size: 16px;">playlist_add</span> 載入組合 (新增)
-                                </button>
-                                <button onclick="deleteSelectedDeck()" style="background-color: #e53935; font-size: 12px; padding: 6px 10px; border-radius: 6px;" title="刪除選取的組合">
-                                    <span class="material-symbols-outlined" style="font-size: 16px;">delete</span>
-                                </button>
-                            </div>
-                            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                                <button onclick="saveCurrentAsNewDeck()" style="background-color: #00897b; font-size: 12px; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
-                                    <span class="material-symbols-outlined" style="font-size: 15px;">save</span> 存為新組合
-                                </button>
-                                <button onclick="exportAllConfigAndData()" style="background-color: #3949ab; font-size: 12px; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
-                                    <span class="material-symbols-outlined" style="font-size: 15px;">file_download</span> 匯出備份
-                                </button>
-                                <button onclick="document.getElementById('importConfigFileInput').click()" style="background-color: #5e35b1; font-size: 12px; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
-                                    <span class="material-symbols-outlined" style="font-size: 15px;">file_upload</span> 匯入備份
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- 雲端未登入提示卡片 -->
-                        <div style="background: #1b2420; border: 1px dashed #2e7d32; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between;">
-                            <div>
-                                <h4 style="margin: 0 0 8px 0; color: #a5d6a7; display: flex; align-items: center; gap: 6px; font-size: 1.05em;">
-                                    <span class="material-symbols-outlined" style="color: #4caf50;">cloud_off</span> 雲端儲存空間 (未登入)
-                                </h4>
-                                <p style="font-size: 12.5px; color: #aaa; margin: 0 0 10px 0; line-height: 1.5;">
-                                    登入專屬帳號後，系統將自動開啟專屬雲端空間，可自由將本地勾選的單字、組合上傳雲端，享受跨裝置同步！
-                                </p>
-                            </div>
-                            <div>
-                                <button onclick="window.location.href = getLoginHubUrl('login')" style="background: #2e7d32; color: white; border: none; padding: 8px 18px; border-radius: 20px; font-size: 13px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-                                    <span class="material-symbols-outlined" style="font-size: 16px;">login</span> 立即登入以啟用雲端管理
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                `;
-            } else {
-                // 已登入會員模式：清楚區分本地與雲端，並提供選取上傳功能
-                const uNick = currentUser.nickname || currentUser.username || '專屬帳號';
-                container.innerHTML = `
-                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #455a64; padding-bottom: 10px; margin-bottom: 15px; flex-wrap: wrap; gap: 8px;">
-                        <h3 style="margin: 0; color: #80cbc4; display: flex; align-items: center; gap: 8px; font-size: 1.2em;">
-                            <span class="material-symbols-outlined" style="color: #00acc1;">database</span> 資料管理中心 (區分本地與雲端)
-                        </h3>
-                        <div style="display: flex; align-items: center; gap: 10px; font-size: 12px;">
-                            <span style="background: rgba(76, 175, 80, 0.15); color: #81c784; padding: 4px 10px; border-radius: 12px; border: 1px solid #2e7d32; display: inline-flex; align-items: center; gap: 4px;">
-                                <span class="material-symbols-outlined" style="font-size: 15px; color: #4caf50;">cloud_done</span> 專屬雲端已連線：${escapeHtml(uNick)}
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span style="font-size: 12px; background: rgba(255, 183, 77, 0.15); color: #ffb74d; padding: 4px 10px; border-radius: 12px; border: 1px solid #ffa726; display: inline-flex; align-items: center; gap: 4px;">
+                                <span class="material-symbols-outlined" style="font-size: 15px;">hard_drive</span> 儲存於此瀏覽器
                             </span>
                         </div>
                     </div>
 
+                    <div style="background: #263238; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                        <div style="display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: #cfd8dc;">
+                            <span>目前裝置識別名稱：</span>
+                            <strong style="color: #80deea; font-size: 1.05em;">${escapeHtml(myDevice)}</strong>
+                            <button type="button" onclick="updateDeviceNamePrompt()" style="background: #37474f; color: #fff; border: 1px solid #546e7a; border-radius: 4px; padding: 2px 8px; font-size: 11px; cursor: pointer;">修改名稱</button>
+                        </div>
+                        <span style="font-size: 12px; color: #90a4ae;">登入後即可在多裝置間獨立備份與共用單字</span>
+                    </div>
+
+                    <div style="background: #1b2838; border: 1px solid #2e7d32; border-radius: 8px; padding: 14px 16px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <h4 style="margin: 0; color: #81c784; font-size: 1.05em; display: flex; align-items: center; gap: 6px;">
+                                <span class="material-symbols-outlined" style="color: #4caf50;">folder</span> 本地工作區單字庫
+                            </h4>
+                            <span style="font-size: 12px; color: #a5d6a7;">單字數：<strong>${localCount}</strong> 個 (已勾選 ${checkedCount} 個)</span>
+                        </div>
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                            <button onclick="exportConfigFile()" style="background-color: #2e7d32; color: white; border: none; padding: 8px 14px; font-size: 12.5px; font-weight: bold; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                                <span class="material-symbols-outlined" style="font-size: 17px;">file_download</span> 匯出本地單字設定檔 (.json)
+                            </button>
+                            <button onclick="triggerImportConfigFile()" style="background-color: #00838f; color: white; border: none; padding: 8px 14px; font-size: 12.5px; font-weight: bold; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                                <span class="material-symbols-outlined" style="font-size: 17px;">file_upload</span> 匯入設定檔 (累加至單字區)
+                            </button>
+                            <button onclick="window.location.href = getLoginHubUrl('login')" style="background-color: #f57f17; color: white; border: none; padding: 8px 14px; font-size: 12.5px; font-weight: bold; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; margin-left: auto;">
+                                <span class="material-symbols-outlined" style="font-size: 17px;">login</span> 登入開啟多裝置雲端存檔
+                            </button>
+                        </div>
+                    </div>
+                `;
+            } else {
+                // 已登入雲端模式 (多裝置分槽 + 帳號共用區)
+                let otherDevicesSelectHtml = '<option value="">-- 選取其他裝置 --</option>';
+                otherDeviceNames.forEach(d => {
+                    let wCount = cloud.devices[d] && Array.isArray(cloud.devices[d].words) ? cloud.devices[d].words.length : 0;
+                    otherDevicesSelectHtml += `<option value="${escapeHtml(d)}">${escapeHtml(d)} (${wCount} 個單字)</option>`;
+                });
+
+                container.innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #455a64; padding-bottom: 10px; margin-bottom: 15px; flex-wrap: wrap; gap: 8px;">
+                        <h3 style="margin: 0; color: #80cbc4; display: flex; align-items: center; gap: 8px; font-size: 1.2em;">
+                            <span class="material-symbols-outlined" style="color: #00acc1;">cloud_sync</span> 資料管理中心 (多裝置雲端 + 帳號共用區)
+                        </h3>
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <span style="font-size: 12px; background: rgba(76, 175, 80, 0.15); color: #81c784; padding: 4px 10px; border-radius: 12px; border: 1px solid #4caf50; display: inline-flex; align-items: center; gap: 4px;">
+                                <span class="material-symbols-outlined" style="font-size: 15px;">cloud_done</span> 雲端連線中: ${escapeHtml(currentUser.nickname || currentUser.username)}
+                            </span>
+                            <button onclick="refreshCloudStorageData()" style="background-color: #37474f; color: white; border: none; padding: 5px 12px; font-size: 12px; font-weight: bold; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                                <span class="material-symbols-outlined" style="font-size: 16px;">refresh</span> 重新整理
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 裝置識別與運作狀態 -->
+                    <div style="background: #263238; border-radius: 8px; padding: 10px 16px; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border: 1px solid #37474f;">
+                        <div style="display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: #cfd8dc;">
+                            <span class="material-symbols-outlined" style="font-size: 18px; color: #80deea;">devices</span>
+                            <span>目前裝置識別名稱：</span>
+                            <strong style="color: #80deea; font-size: 1.1em;">${escapeHtml(myDevice)}</strong>
+                            <button type="button" onclick="updateDeviceNamePrompt()" style="background: #37474f; color: #fff; border: 1px solid #546e7a; border-radius: 4px; padding: 2px 8px; font-size: 11px; cursor: pointer;">修改名稱</button>
+                        </div>
+                        <span style="font-size: 12px; color: #90caf9;">各裝置在雲端獨立存檔，互不覆蓋干擾；另有「共用區」可跨裝置流通單字</span>
+                    </div>
+
                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px;">
-                        <!-- ================= 左側：【本地儲存資料】 (Local Storage) ================= -->
-                        <div style="background: #1a2228; border: 1.5px solid #00838f; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between;">
+                        
+                        <!-- 左側欄：本地單字工作區與上傳控制 -->
+                        <div style="background: #1b2631; border: 1.5px solid #2e7d32; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between;">
                             <div>
                                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                                    <h4 style="margin: 0; color: #80deea; display: flex; align-items: center; gap: 6px; font-size: 1.1em;">
-                                        <span class="material-symbols-outlined" style="color: #00acc1;">laptop_mac</span> 【本地儲存資料】
+                                    <h4 style="margin: 0; color: #81c784; display: flex; align-items: center; gap: 6px; font-size: 1.05em;">
+                                        <span class="material-symbols-outlined" style="color: #4caf50;">folder_open</span> 【本地單字工作區】
                                     </h4>
-                                    <span style="font-size: 11.5px; color: #aaa;">保存在本機瀏覽器</span>
+                                    <span style="font-size: 11.5px; color: #a5d6a7;">本機運作中</span>
                                 </div>
-                                <div style="display: flex; gap: 14px; margin-bottom: 14px; font-size: 13px; color: #cfd8dc; flex-wrap: wrap; background: #263238; padding: 8px 12px; border-radius: 6px;">
-                                    <div>單字總數：<strong style="color: #64b5f6; font-size: 1.1em;">${localCount}</strong> 個</div>
-                                    <div>已勾選：<strong style="color: #4caf50; font-size: 1.1em;" id="localCheckedCountBadge">${checkedCount}</strong> 個</div>
-                                    <div>自訂組合：<strong style="color: #ce93d8; font-size: 1.1em;">${localDeckNames.length}</strong> 組</div>
-                                </div>
-
-                                <!-- 核心功能：本地選取上傳至雲端 -->
-                                <div style="background: rgba(0, 137, 123, 0.15); border: 1px solid #00897b; border-radius: 8px; padding: 12px; margin-bottom: 14px;">
-                                    <div style="font-size: 12.5px; font-weight: bold; color: #80cbc4; margin-bottom: 8px; display: flex; align-items: center; gap: 4px;">
-                                        <span class="material-symbols-outlined" style="font-size: 16px;">cloud_upload</span> 本地選取上傳功能：
-                                    </div>
-                                    <div style="display: flex; flex-direction: column; gap: 8px;">
-                                        <button onclick="uploadSelectedLocalWordsToCloud()" style="background-color: #2e7d32; color: white; border: none; padding: 8px 14px; font-size: 13px; font-weight: bold; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;" title="將目前在單字清單勾選的項目上傳並合併至雲端">
-                                            <span class="material-symbols-outlined" style="font-size: 18px;">cloud_upload</span> 上傳已勾選的本地單字至雲端
-                                        </button>
-                                        <div style="display: flex; gap: 6px; align-items: center;">
-                                            <select id="localDeckToUploadSelect" style="padding: 6px; font-size: 12px; flex: 1; border-radius: 6px;">
-                                                ${deckOptionsHtml}
-                                            </select>
-                                            <button onclick="uploadSelectedLocalDeckToCloud()" style="background-color: #00897b; color: white; border: none; padding: 6px 12px; font-size: 12px; font-weight: bold; border-radius: 6px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;">
-                                                <span class="material-symbols-outlined" style="font-size: 16px;">upload</span> 上傳組合
-                                            </button>
-                                        </div>
-                                        <button onclick="uploadAllLocalToCloud()" style="background-color: #1565c0; color: white; border: none; padding: 7px 14px; font-size: 12px; font-weight: bold; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
-                                            <span class="material-symbols-outlined" style="font-size: 16px;">backup</span> 一鍵完整備份本地至雲端
-                                        </button>
-                                    </div>
+                                <div style="display: flex; gap: 12px; margin-bottom: 12px; font-size: 13px; color: #cfd8dc; flex-wrap: wrap; background: #233527; padding: 8px 12px; border-radius: 6px;">
+                                    <div>單字總數：<strong style="color: #69f0ae;">${localCount}</strong> 個</div>
+                                    <div>已勾選：<strong style="color: #ffd54f;">${checkedCount}</strong> 個</div>
+                                    <div>自訂組合：<strong style="color: #b9f6ca;">${localDeckNames.length}</strong> 組</div>
                                 </div>
 
-                                <!-- 本地組合與檔案管理 -->
-                                <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px;">
-                                    <select id="customDeckSelect" style="padding: 6px 8px; font-size: 12.5px; flex: 1; min-width: 130px; border-radius: 6px;">
+                                <!-- 上傳動作群 -->
+                                <div style="font-size: 12px; color: #81c784; font-weight: bold; margin-bottom: 6px;">上傳至雲端選項：</div>
+                                <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px;">
+                                    <button onclick="uploadCurrentDeviceToCloud()" style="background-color: #2e7d32; color: white; border: none; padding: 8px 12px; font-size: 12.5px; font-weight: bold; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                                        <span class="material-symbols-outlined" style="font-size: 17px;">cloud_upload</span> 上傳目前單字庫至「本裝置雲端」
+                                    </button>
+                                    <button onclick="uploadToSharedSpace('allWords')" style="background-color: #00838f; color: white; border: none; padding: 7px 12px; font-size: 12px; font-weight: bold; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                                        <span class="material-symbols-outlined" style="font-size: 16px;">share</span> 發布目前所有單字至「帳號共用區」
+                                    </button>
+                                    <button onclick="uploadToSharedSpace('checkedWords')" style="background-color: #00acc1; color: white; border: none; padding: 7px 12px; font-size: 12px; font-weight: bold; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                                        <span class="material-symbols-outlined" style="font-size: 16px;">checklist_rtl</span> 發布已勾選單字 (${checkedCount}字) 至共用區
+                                    </button>
+                                </div>
+
+                                <!-- 單一組合發布 -->
+                                <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 12px;">
+                                    <select id="singleDeckSelect" style="flex: 1; padding: 6px; font-size: 12px;">
                                         ${deckOptionsHtml}
                                     </select>
-                                    <button onclick="loadSelectedDeck()" style="background-color: #00acc1; font-size: 12px; padding: 6px 10px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
-                                        <span class="material-symbols-outlined" style="font-size: 15px;">playlist_add</span> 載入組合 (新增)
-                                    </button>
-                                    <button onclick="deleteSelectedDeck()" style="background-color: #e53935; font-size: 12px; padding: 6px 8px; border-radius: 6px;" title="刪除選取的組合">
-                                        <span class="material-symbols-outlined" style="font-size: 15px;">delete</span>
+                                    <button onclick="uploadToSharedSpace('deck', document.getElementById('singleDeckSelect').value)" style="background-color: #0288d1; color: white; border: none; padding: 6px 10px; font-size: 12px; font-weight: bold; border-radius: 6px; cursor: pointer; white-space: nowrap;">
+                                        發布此組合至共用區
                                     </button>
                                 </div>
                             </div>
-                            <div style="display: flex; gap: 8px; flex-wrap: wrap; border-top: 1px solid #37474f; padding-top: 10px;">
-                                <button onclick="saveCurrentAsNewDeck()" style="background-color: #455a64; font-size: 12px; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
-                                    <span class="material-symbols-outlined" style="font-size: 15px;">save</span> 存為新組合
-                                </button>
-                                <button onclick="exportAllConfigAndData()" style="background-color: #3949ab; font-size: 12px; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
-                                    <span class="material-symbols-outlined" style="font-size: 15px;">file_download</span> 匯出備份
-                                </button>
-                                <button onclick="document.getElementById('importConfigFileInput').click()" style="background-color: #5e35b1; font-size: 12px; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
-                                    <span class="material-symbols-outlined" style="font-size: 15px;">file_upload</span> 匯入備份
-                                </button>
+
+                            <div style="display: flex; gap: 8px; flex-wrap: wrap; border-top: 1px solid #233527; padding-top: 10px;">
+                                <button onclick="exportConfigFile()" style="background-color: #37474f; color: white; border: none; padding: 5px 10px; font-size: 11.5px; border-radius: 4px; cursor: pointer;">匯出JSON</button>
+                                <button onclick="triggerImportConfigFile()" style="background-color: #37474f; color: white; border: none; padding: 5px 10px; font-size: 11.5px; border-radius: 4px; cursor: pointer;">匯入JSON</button>
                             </div>
                         </div>
 
-                        <!-- ================= 右側：【雲端儲存空間】 (Cloud Storage) ================= -->
-                        <div style="background: #1a2620; border: 1.5px solid #2e7d32; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between;">
+                        <!-- 右側欄：雲端多裝置存檔與帳號共用區載入中心 -->
+                        <div style="background: #1e2830; border: 1.5px solid #0288d1; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between;">
                             <div>
                                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                                    <h4 style="margin: 0; color: #a5d6a7; display: flex; align-items: center; gap: 6px; font-size: 1.1em;">
-                                        <span class="material-symbols-outlined" style="color: #4caf50;">cloud</span> 【雲端儲存空間】
+                                    <h4 style="margin: 0; color: #81d4fa; display: flex; align-items: center; gap: 6px; font-size: 1.05em;">
+                                        <span class="material-symbols-outlined" style="color: #03a9f4;">cloud</span> 【雲端存檔與共用中心】
                                     </h4>
-                                    <span style="font-size: 11.5px; color: #81c784;">伺服器獨立空間</span>
-                                </div>
-                                <div style="display: flex; gap: 14px; margin-bottom: 14px; font-size: 13px; color: #e8f5e9; flex-wrap: wrap; background: #233527; padding: 8px 12px; border-radius: 6px;">
-                                    <div>雲端單字：<strong style="color: #69f0ae; font-size: 1.1em;">${cloudWordsCount}</strong> 個</div>
-                                    <div>雲端組合：<strong style="color: #b9f6ca; font-size: 1.1em;">${cloudDecksCount}</strong> 組</div>
-                                    <div>最後同步：<span style="color: #a7ffeb; font-size: 0.9em;">${syncTimeStr}</span></div>
+                                    <span style="font-size: 11.5px; color: #b3e5fc;">分開載入 (累加新增)</span>
                                 </div>
 
-                                <!-- 雲端操作按鈕群 -->
-                                <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px;">
-                                    <button onclick="downloadCloudDataToLocal(true)" style="background-color: #00acc1; color: white; border: none; padding: 9px 14px; font-size: 13px; font-weight: bold; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
-                                        <span class="material-symbols-outlined" style="font-size: 18px;">cloud_download</span> 從雲端載入 (新增至本地單字庫)
-                                    </button>
-                                    <button onclick="downloadCloudDataToLocal(false)" style="background-color: #e65100; color: white; border: none; padding: 8px 14px; font-size: 12.5px; font-weight: bold; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
-                                        <span class="material-symbols-outlined" style="font-size: 17px;">sync</span> 從雲端完全還原 (覆蓋本地單字)
-                                    </button>
+                                <!-- A. 本裝置雲端存檔 -->
+                                <div style="background: #243442; border: 1px solid #37474f; border-radius: 6px; padding: 10px 12px; margin-bottom: 12px;">
+                                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                        <div style="font-size: 13px; font-weight: bold; color: #80deea; display: flex; align-items: center; gap: 4px;">
+                                            <span class="material-symbols-outlined" style="font-size: 16px;">computer</span> 本裝置雲端：${escapeHtml(myDevice)}
+                                        </div>
+                                        <span style="font-size: 11.5px; color: #b0bec5;">${myDevTimeStr}</span>
+                                    </div>
+                                    <div style="font-size: 12.5px; color: #eceff1; margin-bottom: 8px;">
+                                        單字總數：<strong style="color: #4fc3f7;">${myDevWordCount}</strong> 個
+                                    </div>
+                                    <div style="display: flex; gap: 8px;">
+                                        <button onclick="loadFromCloudSource('currentDevice')" style="background-color: #0288d1; color: white; border: none; padding: 6px 12px; font-size: 12px; font-weight: bold; border-radius: 4px; cursor: pointer; flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px;">
+                                            <span class="material-symbols-outlined" style="font-size: 15px;">cloud_download</span> 從本裝置雲端載入至單字區
+                                        </button>
+                                        <button onclick="clearDeviceCloudDataConfirm()" style="background-color: #546e7a; color: white; border: none; padding: 6px 10px; font-size: 11.5px; border-radius: 4px; cursor: pointer;">
+                                            清除
+                                        </button>
+                                    </div>
                                 </div>
-                            </div>
-                            <div style="display: flex; gap: 10px; flex-wrap: wrap; border-top: 1px solid #2e7d32; padding-top: 12px;">
-                                <button onclick="refreshCloudStorageData()" style="background-color: #37474f; color: white; border: none; padding: 6px 14px; font-size: 12px; font-weight: bold; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
-                                    <span class="material-symbols-outlined" style="font-size: 16px;">refresh</span> 重新整理雲端資訊
-                                </button>
-                                <button onclick="clearCloudDataConfirm()" style="background-color: #c62828; color: white; border: none; padding: 6px 14px; font-size: 12px; font-weight: bold; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
-                                    <span class="material-symbols-outlined" style="font-size: 16px;">delete_forever</span> 清空雲端存檔
-                                </button>
+
+                                <!-- B. 其他裝置雲端存檔 -->
+                                <div style="background: #243442; border: 1px solid #37474f; border-radius: 6px; padding: 10px 12px; margin-bottom: 12px;">
+                                    <div style="font-size: 13px; font-weight: bold; color: #ffb74d; margin-bottom: 6px; display: flex; align-items: center; gap: 4px;">
+                                        <span class="material-symbols-outlined" style="font-size: 16px;">phone_android</span> 其他裝置雲端存檔
+                                    </div>
+                                    ${otherDeviceNames.length > 0 ? `
+                                        <div style="display: flex; gap: 6px; align-items: center;">
+                                            <select id="otherDeviceSelect" style="flex: 1; padding: 6px; font-size: 12px;">
+                                                ${otherDevicesSelectHtml}
+                                            </select>
+                                            <button onclick="loadFromCloudSource('otherDevice', document.getElementById('otherDeviceSelect').value)" style="background-color: #f57f17; color: white; border: none; padding: 6px 12px; font-size: 12px; font-weight: bold; border-radius: 4px; cursor: pointer; white-space: nowrap;">
+                                                載入所選裝置
+                                            </button>
+                                        </div>
+                                    ` : `
+                                        <div style="font-size: 12px; color: #90a4ae;">尚未有其他裝置上傳過存檔</div>
+                                    `}
+                                </div>
+
+                                <!-- C. 帳號共用區 -->
+                                <div style="background: #233438; border: 1px solid #00695c; border-radius: 6px; padding: 10px 12px;">
+                                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                        <div style="font-size: 13px; font-weight: bold; color: #80cbc4; display: flex; align-items: center; gap: 4px;">
+                                            <span class="material-symbols-outlined" style="font-size: 16px;">public</span> 帳號共用區 (所有裝置流通)
+                                        </div>
+                                        <span style="font-size: 11.5px; color: #80cbc4;">${sharedTimeStr}</span>
+                                    </div>
+                                    <div style="font-size: 12.5px; color: #eceff1; margin-bottom: 8px;">
+                                        共用單字：<strong style="color: #64ffda;">${sharedWordsCount}</strong> 個 | 組合：<strong style="color: #a7ffeb;">${sharedDecksCount}</strong> 組
+                                    </div>
+                                    <div style="display: flex; gap: 8px;">
+                                        <button onclick="loadFromCloudSource('shared')" style="background-color: #00897b; color: white; border: none; padding: 6px 12px; font-size: 12px; font-weight: bold; border-radius: 4px; cursor: pointer; flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px;">
+                                            <span class="material-symbols-outlined" style="font-size: 15px;">input</span> 從共用區載入至單字區
+                                        </button>
+                                        <button onclick="clearSharedCloudDataConfirm()" style="background-color: #c62828; color: white; border: none; padding: 6px 10px; font-size: 11.5px; border-radius: 4px; cursor: pointer;">
+                                            清空
+                                        </button>
+                                    </div>
+                                </div>
+
                             </div>
                         </div>
+
                     </div>
                 `;
             }
@@ -5068,6 +5273,16 @@
             if (typeof saveCloudData === 'function') {
                 saveCloudData(`完成了模擬考測驗，得分：${finalScore}分`);
             }
+            if (typeof submitScoreToLeaderboard === 'function') {
+                submitScoreToLeaderboard({
+                    score: finalScore,
+                    mode: 'exam',
+                    modeName: '模擬考',
+                    totalCount: examQuestions.length,
+                    correctCount: earnedPoints,
+                    errorCount: (totalPossiblePoints - earnedPoints)
+                });
+            }
 
             if (finalScore >= 60) playVictorySound();
             else playFailureSound();
@@ -5322,15 +5537,17 @@
         }
 
         // ========================================================
-        // 6. 隨時可查看的全局作答紀錄系統 (可在任何時候查看與回顧結算畫面)
+        // 6. 隨時可查看的全局作答紀錄系統 (可在任何時候查看與回顧結算畫面，支援選取/全部下載)
         // ========================================================
         let currentHistoryFilter = 'all';
+        let selectedHistoryIds = new Set();
 
         function openGlobalHistoryModal() {
             const modal = document.getElementById('globalHistoryModal');
             if (!modal) return;
             renderLiveProgressCard();
             renderGlobalHistoryList(currentHistoryFilter);
+            updateHistorySelectedCount();
             modal.classList.remove('hidden');
         }
 
@@ -5350,6 +5567,7 @@
                 }
             });
             renderGlobalHistoryList(mode);
+            updateHistorySelectedCount();
         }
 
         function renderLiveProgressCard() {
@@ -5400,31 +5618,32 @@
             }
         }
 
-        function renderGlobalHistoryList(modeFilter = 'all') {
-            const container = document.getElementById('globalHistoryListContainer');
-            if (!container) return;
-
+        // 取得所有或篩選後歷史列表
+        function getCombinedHistoryList(modeFilter = 'all') {
             const pHist = JSON.parse(localStorage.getItem('practiceHistory') || '[]').map((h, idx) => ({ ...h, mode: 'practice', modeName: '練習模式', originalIndex: idx }));
             const sHist = JSON.parse(localStorage.getItem('spellHistory') || '[]').map((h, idx) => ({ ...h, mode: 'spell', modeName: '填空遊戲', originalIndex: idx }));
             const eHist = JSON.parse(localStorage.getItem('examHistory') || '[]').map((h, idx) => ({ ...h, mode: 'exam', modeName: '模擬考', originalIndex: idx }));
 
             let combined = [];
-            if (modeFilter === 'all') {
-                combined = [...pHist, ...sHist, ...eHist];
-            } else if (modeFilter === 'practice') {
-                combined = [...pHist];
-            } else if (modeFilter === 'spell') {
-                combined = [...sHist];
-            } else if (modeFilter === 'exam') {
-                combined = [...eHist];
-            }
+            if (modeFilter === 'all') combined = [...pHist, ...sHist, ...eHist];
+            else if (modeFilter === 'practice') combined = [...pHist];
+            else if (modeFilter === 'spell') combined = [...sHist];
+            else if (modeFilter === 'exam') combined = [...eHist];
 
-            // 依照日期由新到舊排序
             combined.sort((a, b) => {
                 const timeA = new Date(a.date).getTime() || 0;
                 const timeB = new Date(b.date).getTime() || 0;
                 return timeB - timeA;
             });
+            return combined;
+        }
+
+        // 渲染歷史清單 (每張卡片附帶勾選方塊)
+        function renderGlobalHistoryList(modeFilter = 'all') {
+            const container = document.getElementById('globalHistoryListContainer');
+            if (!container) return;
+
+            const combined = getCombinedHistoryList(modeFilter);
 
             if (combined.length === 0) {
                 container.innerHTML = '<div style="color: #888; text-align: center; padding: 40px 10px; font-size: 14px;">暫無該模式的歷史作答紀錄。任何時候完成的練習或測驗都會完整保存在此！</div>';
@@ -5437,17 +5656,22 @@
                 let modeColor = (item.mode === 'practice') ? '#42a5f5' : ((item.mode === 'spell') ? '#ab47bc' : '#ff9800');
                 let count = item.totalAnswered || item.count || (item.record ? item.record.length : 0);
                 let timeStr = item.timeSpent || (item.totalTime ? `${item.totalTime} 秒` : '未知');
+                let itemId = item.id || `hist_${item.mode}_${item.originalIndex}`;
+                let isChecked = selectedHistoryIds.has(itemId);
 
                 html += `
-                    <div class="history-item-card" onclick="viewHistoryDetail('${item.mode}', '${item.id || ''}', ${item.originalIndex})" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
-                        <div style="flex: 1; min-width: 200px;">
-                            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
-                                <span style="background: ${modeColor}; color: white; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">${item.modeName}</span>
-                                <span style="color: #90caf9; font-size: 0.9em; font-weight: bold;">${item.date}</span>
-                            </div>
-                            <div style="font-size: 0.85em; color: #ccc;">
-                                作答題數: <strong style="color:#fff;">${count}</strong> 題 | 耗時: ${timeStr} 
-                                ${item.correctCount !== undefined ? `| 答對: <span style="color:#4caf50;">${item.correctCount}</span> 題 / 答錯: <span style="color:#f44336;">${item.errorCount}</span> 題` : ''}
+                    <div class="history-item-card" onclick="viewHistoryDetail('${item.mode}', '${item.id || ''}', ${item.originalIndex})" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; cursor: pointer;">
+                        <div style="display: flex; align-items: center; gap: 12px; flex: 1; min-width: 200px;">
+                            <input type="checkbox" class="history-record-chk" data-id="${itemId}" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); updateHistorySelectedState('${itemId}', this.checked);" style="transform: scale(1.25); cursor: pointer; flex-shrink: 0;">
+                            <div>
+                                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                                    <span style="background: ${modeColor}; color: white; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">${item.modeName}</span>
+                                    <span style="color: #90caf9; font-size: 0.9em; font-weight: bold;">${item.date}</span>
+                                </div>
+                                <div style="font-size: 0.85em; color: #ccc;">
+                                    作答題數: <strong style="color:#fff;">${count}</strong> 題 | 耗時: ${timeStr} 
+                                    ${item.correctCount !== undefined ? `| 答對: <span style="color:#4caf50;">${item.correctCount}</span> 題 / 答錯: <span style="color:#f44336;">${item.errorCount}</span> 題` : ''}
+                                </div>
                             </div>
                         </div>
                         <div style="display: flex; align-items: center; gap: 14px;">
@@ -5463,22 +5687,348 @@
             container.innerHTML = html;
         }
 
+        // 全選與單筆核取方塊切換
+        function toggleSelectAllHistory(checked) {
+            const chks = document.querySelectorAll('.history-record-chk');
+            chks.forEach(chk => {
+                chk.checked = checked;
+                const id = chk.getAttribute('data-id');
+                if (checked) {
+                    if (id) selectedHistoryIds.add(id);
+                } else {
+                    if (id) selectedHistoryIds.delete(id);
+                }
+            });
+            updateHistorySelectedCount();
+        }
+
+        function updateHistorySelectedState(id, checked) {
+            if (checked) selectedHistoryIds.add(id);
+            else selectedHistoryIds.delete(id);
+            updateHistorySelectedCount();
+        }
+
+        function updateHistorySelectedCount() {
+            const badge = document.getElementById('selectedHistoryCountBadge');
+            if (badge) badge.textContent = `已選取: ${selectedHistoryIds.size} 筆`;
+            const selectAllChk = document.getElementById('selectAllHistoryCheckbox');
+            const chks = document.querySelectorAll('.history-record-chk');
+            if (selectAllChk && chks.length > 0) {
+                selectAllChk.checked = (selectedHistoryIds.size === chks.length);
+            }
+        }
+
+        // 核心下載函式 (支援匯出文字報告 .txt 或完整 JSON .json 檔案)
+        function downloadHistoryRecords(target, format) {
+            const all = getCombinedHistoryList('all');
+            let targetList = [];
+
+            if (target === 'selected') {
+                if (selectedHistoryIds.size === 0) {
+                    showCustomAlert('您尚未選取任何作答紀錄！請先在紀錄列表中勾選欲下載的項目，或點擊「下載所有紀錄」。');
+                    return;
+                }
+                targetList = all.filter(item => {
+                    let itemId = item.id || `hist_${item.mode}_${item.originalIndex}`;
+                    return selectedHistoryIds.has(itemId);
+                });
+            } else {
+                targetList = all;
+            }
+
+            if (targetList.length === 0) {
+                showCustomAlert('目前尚無任何可下載的作答紀錄！');
+                return;
+            }
+
+            const now = new Date();
+            const timeTag = now.getFullYear() + String(now.getMonth() + 1).padStart(2, '0') + String(now.getDate()).padStart(2, '0') + '_' + String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0');
+            const fileName = `英文測驗作答紀錄_${target === 'selected' ? '選取' : '全部'}_${timeTag}.${format}`;
+
+            let fileContent = '';
+            let mimeType = '';
+
+            if (format === 'json') {
+                fileContent = JSON.stringify(targetList, null, 2);
+                mimeType = 'application/json;charset=utf-8';
+            } else {
+                mimeType = 'text/plain;charset=utf-8';
+                let lines = [];
+                lines.push('================================================================');
+                lines.push('          英文單字閃卡學習系統 - 測驗作答詳細報告');
+                lines.push(`          匯出時間：${now.toLocaleString()}`);
+                lines.push(`          匯出範圍：${target === 'selected' ? '使用者自訂選取' : '全部歷史紀錄'} (共 ${targetList.length} 筆)`);
+                lines.push(`          操作裝置：${getDeviceName()}`);
+                if (currentUser) lines.push(`          雲端帳號：${currentUser.nickname || currentUser.username}`);
+                lines.push('================================================================\r\n');
+
+                targetList.forEach((item, idx) => {
+                    lines.push('----------------------------------------------------------------');
+                    lines.push(`【測驗紀錄 #${idx + 1}】 [${item.modeName}] 測驗成績單`);
+                    lines.push(`測驗時間：${item.date}`);
+                    lines.push(`最終得分：${item.score} 分`);
+                    lines.push(`作答題數：${item.totalAnswered || item.count || (item.record ? item.record.length : 0)} 題`);
+                    if (item.correctCount !== undefined) {
+                        lines.push(`答對題數：${item.correctCount} 題 | 答錯題數：${item.errorCount} 題`);
+                    }
+                    if (item.totalTime || item.timeSpent) {
+                        lines.push(`測驗耗時：${item.timeSpent || (item.totalTime + ' 秒')}`);
+                    }
+                    lines.push('\r\n-- 題目作答明細列表 --');
+
+                    if (Array.isArray(item.record) && item.record.length > 0) {
+                        item.record.forEach((r, rIdx) => {
+                            if (item.mode === 'exam') {
+                                let wTag = r.isWordRight ? '[正確]' : '[錯誤]';
+                                let pTag = r.isPosRight ? '[正確]' : '[錯誤]';
+                                let tTag = r.isTransRight ? '[正確]' : '[錯誤]';
+                                lines.push(`  第 ${rIdx + 1} 題: 正確單字=${r.correctWord} | 詞性=${r.correctPos} | 中文=${r.correctTrans}`);
+                                lines.push(`     作答明細 -> 單字:${r.userWord || '(未填)'} ${wTag} | 詞性:${r.userPos || '(未填)'} ${pTag} | 中文:${r.userTrans || '(未填)'} ${tTag}`);
+                            } else {
+                                let resTag = r.isRight ? '[正確]' : '[錯誤]';
+                                lines.push(`  第 ${rIdx + 1} 題: 題目=${r.q} | 我的答案=${r.ans || '(未填)'} | 正確答案=${r.correct} | 結果=${resTag}`);
+                            }
+                        });
+                    } else {
+                        lines.push('  (此紀錄未儲存題目細項)');
+                    }
+                    lines.push('\r\n');
+                });
+                lines.push('========================= 報告結束 =============================');
+                fileContent = lines.join('\r\n');
+            }
+
+            try {
+                const blob = new Blob([fileContent], { type: mimeType });
+                const downloadUrl = URL.createObjectURL(blob);
+                const tempLink = document.createElement('a');
+                tempLink.href = downloadUrl;
+                tempLink.download = fileName;
+                document.body.appendChild(tempLink);
+                tempLink.click();
+                document.body.removeChild(tempLink);
+                URL.revokeObjectURL(downloadUrl);
+                showCustomToast(`已成功下載紀錄檔案：${fileName}`);
+            } catch (err) {
+                showCustomAlert('下載檔案時發生錯誤：' + err.message);
+            }
+        }
+
         function clearAllHistoryConfirm() {
             showCustomConfirm('確定要清空所有作答紀錄嗎？清空後所有模式的歷史結算畫面將被清除。', function() {
                 localStorage.removeItem('practiceHistory');
                 localStorage.removeItem('spellHistory');
                 localStorage.removeItem('examHistory');
+                selectedHistoryIds.clear();
                 renderPracticeHistory();
                 renderSpellHistory();
                 renderExamHistory();
                 renderGlobalHistoryList(currentHistoryFilter);
+                updateHistorySelectedCount();
                 if (typeof saveAppData === 'function') {
                     saveAppData('清空了所有歷史作答紀錄');
                 }
                 showCustomAlert('已清空所有作答歷史紀錄。');
             });
         }
-    </script>
+
+        // ========================================================
+        // 7. 雲端榮譽排行榜系統 (支援伺服器儲存、即時排名與多模式篩選)
+        // ========================================================
+        let currentLeaderboardFilter = 'all';
+        let cachedLeaderboardList = [];
+
+        // 提交成績至雲端排行榜
+        function submitScoreToLeaderboard(entry) {
+            if (!entry || entry.score === undefined) return;
+            const devName = getDeviceName();
+            const displayName = currentUser ? (currentUser.nickname || currentUser.username) : `${devName} (訪客)`;
+            const newEntry = {
+                id: 'rank_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                username: displayName,
+                account: currentUser ? currentUser.username : 'guest',
+                deviceName: devName,
+                score: entry.score,
+                mode: entry.mode, // 'spell' | 'exam' | 'practice'
+                modeName: entry.modeName,
+                totalCount: entry.totalCount || 0,
+                correctCount: entry.correctCount || 0,
+                errorCount: entry.errorCount || 0,
+                accuracy: entry.totalCount > 0 ? Math.round((entry.correctCount / entry.totalCount) * 100) + '%' : '100%',
+                timestamp: Date.now(),
+                dateStr: new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            };
+
+            // 寫入本地離線快取
+            let localBoard = JSON.parse(localStorage.getItem('english_cached_leaderboard') || '[]');
+            localBoard.push(newEntry);
+            localBoard.sort((a, b) => b.score - a.score || b.timestamp - a.timestamp);
+            if (localBoard.length > 100) localBoard = localBoard.slice(0, 100);
+            localStorage.setItem('english_cached_leaderboard', JSON.stringify(localBoard));
+            cachedLeaderboardList = localBoard;
+
+            // 若有 Socket 連線，同步至伺服器 review-english-leaderboard
+            if (socket && socket.connected) {
+                socket.emit('getAppData', { appId: 'review-english-leaderboard' }, (res) => {
+                    let serverList = [];
+                    let payload = extractCloudPayload(res);
+                    if (payload && Array.isArray(payload.list)) {
+                        serverList = payload.list;
+                    } else if (Array.isArray(payload)) {
+                        serverList = payload;
+                    }
+                    serverList.push(newEntry);
+                    serverList.sort((a, b) => b.score - a.score || b.timestamp - a.timestamp);
+                    if (serverList.length > 100) serverList = serverList.slice(0, 100);
+
+                    socket.emit('saveAppData', {
+                        appId: 'review-english-leaderboard',
+                        data: { list: serverList, updatedAt: Date.now() },
+                        projectName: '英文複習榮譽排行榜'
+                    });
+                    cachedLeaderboardList = serverList;
+                    localStorage.setItem('english_cached_leaderboard', JSON.stringify(serverList));
+                    showCustomToast(`成績已登錄至雲端排行榜！得分：${entry.score} 分`);
+                });
+            } else {
+                showCustomToast(`成績已登錄至本地排行榜！得分：${entry.score} 分 (離線模式)`);
+            }
+        }
+
+        function openLeaderboardModal(initialFilter = 'all') {
+            const modal = document.getElementById('leaderboardModal');
+            if (!modal) return;
+            currentLeaderboardFilter = initialFilter;
+            const btns = document.querySelectorAll('.rank-filter-btn');
+            btns.forEach(btn => {
+                if (btn.getAttribute('data-mode') === initialFilter) btn.classList.add('active');
+                else btn.classList.remove('active');
+            });
+            modal.classList.remove('hidden');
+            refreshCloudLeaderboard();
+        }
+
+        function closeLeaderboardModal() {
+            const modal = document.getElementById('leaderboardModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function filterLeaderboard(mode) {
+            currentLeaderboardFilter = mode;
+            const btns = document.querySelectorAll('.rank-filter-btn');
+            btns.forEach(btn => {
+                if (btn.getAttribute('data-mode') === mode) btn.classList.add('active');
+                else btn.classList.remove('active');
+            });
+            renderLeaderboardList();
+        }
+
+        function refreshCloudLeaderboard() {
+            const badge = document.getElementById('leaderboardSyncTimeBadge');
+            if (badge) badge.textContent = '正在查詢雲端最新排行...';
+
+            if (socket && socket.connected) {
+                socket.emit('getAppData', { appId: 'review-english-leaderboard' }, (res) => {
+                    let payload = extractCloudPayload(res);
+                    if (payload && Array.isArray(payload.list)) {
+                        cachedLeaderboardList = payload.list;
+                        localStorage.setItem('english_cached_leaderboard', JSON.stringify(payload.list));
+                    } else {
+                        cachedLeaderboardList = JSON.parse(localStorage.getItem('english_cached_leaderboard') || '[]');
+                    }
+                    if (badge) badge.textContent = '資料更新時間：' + new Date().toLocaleTimeString();
+                    renderLeaderboardList();
+                });
+            } else {
+                cachedLeaderboardList = JSON.parse(localStorage.getItem('english_cached_leaderboard') || '[]');
+                if (badge) badge.textContent = '本地快取榜單 (離線)';
+                renderLeaderboardList();
+            }
+        }
+
+        function renderLeaderboardList() {
+            const container = document.getElementById('leaderboardListContainer');
+            if (!container) return;
+
+            let list = [...cachedLeaderboardList];
+            if (currentLeaderboardFilter !== 'all') {
+                list = list.filter(item => item.mode === currentLeaderboardFilter);
+            }
+
+            if (list.length === 0) {
+                container.innerHTML = `
+                    <div style="text-align: center; color: #888; padding: 45px 10px; font-size: 14px;">
+                        <span class="material-symbols-outlined" style="font-size: 40px; color: #555; display: block; margin-bottom: 8px;">emoji_events</span>
+                        目前尚無該測驗模式的排行榜紀錄。完成練習模式、填空遊戲或模擬考即可登上榮譽榜！
+                    </div>
+                `;
+                return;
+            }
+
+            let html = `
+                <table style="width: 100%; border-collapse: collapse; background: #1e1e1e; border-radius: 8px; overflow: hidden; border: 1px solid #444; font-size: 13.5px;">
+                    <thead>
+                        <tr style="background: #263238; color: #cfd8dc; border-bottom: 2px solid #37474f;">
+                            <th style="padding: 10px; text-align: center; width: 85px;">名次</th>
+                            <th style="padding: 10px; text-align: left;">玩家 / 裝置名稱</th>
+                            <th style="padding: 10px; text-align: center; width: 110px;">測驗模式</th>
+                            <th style="padding: 10px; text-align: center; width: 100px;">得分</th>
+                            <th style="padding: 10px; text-align: center; width: 130px;">正確率 / 題數</th>
+                            <th style="padding: 10px; text-align: center; width: 150px;">挑戰時間</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+            list.forEach((item, idx) => {
+                let rankBadge = '';
+                if (idx === 0) {
+                    rankBadge = '<span style="background: #fbc02d; color: #000; font-weight: bold; padding: 2px 8px; border-radius: 12px; font-size: 12px; border: 1px solid #fff;">[冠軍 1st]</span>';
+                } else if (idx === 1) {
+                    rankBadge = '<span style="background: #b0bec5; color: #000; font-weight: bold; padding: 2px 8px; border-radius: 12px; font-size: 12px; border: 1px solid #fff;">[亞軍 2nd]</span>';
+                } else if (idx === 2) {
+                    rankBadge = '<span style="background: #bcaaa4; color: #000; font-weight: bold; padding: 2px 8px; border-radius: 12px; font-size: 12px; border: 1px solid #fff;">[季軍 3rd]</span>';
+                } else {
+                    rankBadge = `<strong style="color: #90caf9;"># ${idx + 1}</strong>`;
+                }
+
+                let modeColor = (item.mode === 'spell') ? '#ab47bc' : ((item.mode === 'exam') ? '#ff9800' : '#42a5f5');
+                let scoreColor = (item.score >= 80) ? '#4CAF50' : (item.score >= 60 ? '#ffb74d' : '#f44336');
+
+                html += `
+                    <tr style="border-bottom: 1px solid #333; transition: background 0.15s;" onmouseover="this.style.background='#2c2c2c'" onmouseout="this.style.background='transparent'">
+                        <td style="padding: 10px; text-align: center;">${rankBadge}</td>
+                        <td style="padding: 10px; text-align: left; font-weight: bold; color: #e0f2f1;">
+                            ${escapeHtml(item.username || '匿名玩家')}
+                            ${item.deviceName ? `<span style="font-size: 11px; color: #78909c; display: block; font-weight: normal;">裝置: ${escapeHtml(item.deviceName)}</span>` : ''}
+                        </td>
+                        <td style="padding: 10px; text-align: center;">
+                            <span style="background: ${modeColor}; color: white; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">
+                                ${item.modeName || item.mode}
+                            </span>
+                        </td>
+                        <td style="padding: 10px; text-align: center; font-size: 1.25em; font-weight: bold; color: ${scoreColor};">
+                            ${item.score} 分
+                        </td>
+                        <td style="padding: 10px; text-align: center; color: #ccc;">
+                            ${item.accuracy ? `<strong>${item.accuracy}</strong>` : ''} 
+                            <span style="font-size: 11px; color: #888;">(${item.correctCount || 0}/${item.totalCount || 0}題)</span>
+                        </td>
+                        <td style="padding: 10px; text-align: center; font-size: 12px; color: #aaa;">
+                            ${item.dateStr || ''}
+                        </td>
+                    </tr>
+                `;
+            });
+
+            html += `
+                    </tbody>
+                </table>
+            `;
+            container.innerHTML = html;
+        }
+
+        </script>
 
     <!-- 外部回報問題浮動按鈕 -->
     <div id="floatReportBtn" onclick="window.location.href = getLoginHubUrl('reportIssue')" style="position: fixed; bottom: 20px; right: 20px; z-index: 9999; background: #e53935; color: white; padding: 10px 18px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); cursor: pointer; font-weight: bold; display: flex; align-items: center; gap: 6px; font-size: 14px; user-select: none; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
