@@ -551,39 +551,14 @@
             padding: 8px;
         }
 
-        /* 3. 自訂核取方塊 (替換系統預設樣式) */
+        /* 3. 自訂核取方塊 (維持標準原生點擊特性，套用藍綠色強調主題) */
         input[type="checkbox"] {
-            appearance: none;
-            -webkit-appearance: none;
+            accent-color: #00acc1;
             width: 18px;
             height: 18px;
-            border: 2px solid #555;
-            border-radius: 4px;
-            background-color: #222;
             cursor: pointer;
-            position: relative;
-            display: inline-block;
             vertical-align: middle;
-            transition: all 0.2s ease;
             margin-right: 6px;
-        }
-        input[type="checkbox"]:hover {
-            border-color: #00acc1;
-        }
-        input[type="checkbox"]:checked {
-            background-color: #00acc1;
-            border-color: #00acc1;
-        }
-        input[type="checkbox"]:checked::after {
-            content: '';
-            position: absolute;
-            top: 2px;
-            left: 5px;
-            width: 4px;
-            height: 8px;
-            border: solid white;
-            border-width: 0 2px 2px 0;
-            transform: rotate(45deg);
         }
 
         /* 4. 自訂文字輸入框與數字輸入框 */
@@ -1231,7 +1206,7 @@
                 <select id="customDeckSelect" style="padding: 8px 10px; font-size: 1em; max-width: 220px;">
                     <option value="">-- 選擇自訂單字組合 --</option>
                 </select>
-                <button onclick="loadSelectedDeck()" style="background-color: #00acc1; font-size: 1em; padding: 8px 16px;"><span class="material-symbols-outlined">upload</span> 載入組合</button>
+                <button onclick="loadSelectedDeck()" style="background-color: #00acc1; font-size: 1em; padding: 8px 16px;"><span class="material-symbols-outlined">playlist_add</span> 載入組合 (新增)</button>
                 <button onclick="deleteSelectedDeck()" style="background-color: #e53935; font-size: 1em; padding: 8px 12px;" title="刪除選取的組合"><span class="material-symbols-outlined">delete</span></button>
             </div>
             <div style="border-top: 1px solid #455a64; padding-top: 12px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center;">
@@ -1774,21 +1749,9 @@
             }, duration);
         }
 
-        // 全域覆寫原生對話框，杜絕所有預設系統彈窗
+        // 自訂全域對話框整合 (提供自訂 UI 介面)
         window.alert = function(msg) {
-            return new Promise(resolve => {
-                showCustomAlert(msg, resolve);
-            });
-        };
-        window.confirm = function(msg) {
-            return new Promise(resolve => {
-                showCustomConfirm(msg, () => resolve(true), () => resolve(false));
-            });
-        };
-        window.prompt = function(msg, def) {
-            return new Promise(resolve => {
-                showCustomPrompt(msg, def || '', resolve);
-            });
+            showCustomAlert(msg);
         };
 
         function toggleFullScreen() {
@@ -2436,14 +2399,14 @@
             showCustomAlert('單字新增成功！');
         }
 
-        // 即時綁定英文單字防中文輸入監聽
+        // 英文單字輸入框防全中文機制 (失焦檢查與提送驗證，不干擾打字過程)
         setTimeout(() => {
             const cwInp = document.getElementById('customWord');
             if (cwInp) {
-                cwInp.addEventListener('input', function() {
-                    if (/[一-龥]/.test(this.value)) {
-                        this.value = this.value.replace(/[一-龥]/g, '');
-                        showCustomToast('防全中文機制已自動過濾中文字元！');
+                cwInp.addEventListener('blur', function() {
+                    const val = this.value.trim();
+                    if (val && /[一-龥]/.test(val)) {
+                        showCustomToast('提醒：「英文單字」欄位不可填寫中文，請確認！');
                     }
                 });
             }
@@ -3551,9 +3514,27 @@
                 return;
             }
             if (customWordDecks[name]) {
-                words = JSON.parse(JSON.stringify(customWordDecks[name]));
+                const deckWords = customWordDecks[name];
+                if (!Array.isArray(deckWords) || deckWords.length === 0) {
+                    showCustomAlert(`單字組合「${name}」是空的，無可新增單字！`);
+                    return;
+                }
+                let addedCount = 0;
+                let skippedCount = 0;
+                const existingKeys = new Set(words.map(w => `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`));
+                deckWords.forEach(item => {
+                    const key = `${(item.word || '').trim().toLowerCase()}__${(item.translation || '').trim()}`;
+                    if (!existingKeys.has(key)) {
+                        words.push(JSON.parse(JSON.stringify(item)));
+                        existingKeys.add(key);
+                        addedCount++;
+                    } else {
+                        skippedCount++;
+                    }
+                });
+                practiceWords = [...words];
                 saveWords();
-                showCustomAlert(`已載入組合「${name}」(共 ${words.length} 個單字)！`);
+                showCustomAlert(`已成功將組合「${name}」新增至清單！\n新增：${addedCount} 個單字\n略過重複：${skippedCount} 個\n目前清單總數：${words.length} 個單字。`);
             }
         }
 
@@ -3621,20 +3602,62 @@
             reader.onload = function(e) {
                 try {
                     const data = JSON.parse(e.target.result);
+                    let addedWordsCount = 0;
+                    let skippedWordsCount = 0;
                     if (Array.isArray(data.words)) {
-                        words = data.words;
-                        localStorage.setItem('english_flashcards_data', JSON.stringify(words));
+                        const existingKeys = new Set(words.map(w => `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`));
+                        data.words.forEach(item => {
+                            const key = `${(item.word || '').trim().toLowerCase()}__${(item.translation || '').trim()}`;
+                            if (!existingKeys.has(key)) {
+                                words.push(JSON.parse(JSON.stringify(item)));
+                                existingKeys.add(key);
+                                addedWordsCount++;
+                            } else {
+                                skippedWordsCount++;
+                            }
+                        });
+                        practiceWords = [...words];
+                        saveWords();
                     }
+
+                    // 自訂組合合併新增 (不覆蓋現有組合，已有同名組合則合併單字去重)
                     if (data.customWordDecks && typeof data.customWordDecks === 'object') {
-                        customWordDecks = data.customWordDecks;
+                        for (const [deckName, deckWords] of Object.entries(data.customWordDecks)) {
+                            if (Array.isArray(deckWords)) {
+                                if (!customWordDecks[deckName]) {
+                                    customWordDecks[deckName] = JSON.parse(JSON.stringify(deckWords));
+                                } else {
+                                    const currentDeckKeys = new Set(customWordDecks[deckName].map(w => `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`));
+                                    deckWords.forEach(w => {
+                                        const key = `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`;
+                                        if (!currentDeckKeys.has(key)) {
+                                            customWordDecks[deckName].push(JSON.parse(JSON.stringify(w)));
+                                            currentDeckKeys.add(key);
+                                        }
+                                    });
+                                }
+                            }
+                        }
                         localStorage.setItem('customWordDecks', JSON.stringify(customWordDecks));
+                        updateCustomDeckSelect();
                     }
-                    if (Array.isArray(data.spellHistory)) {
-                        localStorage.setItem('spellHistory', JSON.stringify(data.spellHistory));
-                    }
-                    if (Array.isArray(data.examHistory)) {
-                        localStorage.setItem('examHistory', JSON.stringify(data.examHistory));
-                    }
+
+                    // 歷史紀錄合併新增
+                    ['practiceHistory', 'spellHistory', 'examHistory'].forEach(hKey => {
+                        if (Array.isArray(data[hKey])) {
+                            let curHist = JSON.parse(localStorage.getItem(hKey) || '[]');
+                            let existingIds = new Set(curHist.map(h => h.id || h.date));
+                            data[hKey].forEach(hItem => {
+                                let id = hItem.id || hItem.date;
+                                if (!existingIds.has(id)) {
+                                    curHist.push(hItem);
+                                    existingIds.add(id);
+                                }
+                            });
+                            localStorage.setItem(hKey, JSON.stringify(curHist));
+                        }
+                    });
+
                     if (data.settings) {
                         if (data.settings.speechRate && document.getElementById('speechRate')) {
                             document.getElementById('speechRate').value = data.settings.speechRate;
@@ -3651,11 +3674,13 @@
                     }
                     updateWordList();
                     updateCustomDeckSelect();
+                    renderPracticeHistory();
                     renderSpellHistory();
+                    renderExamHistory();
                     if (typeof saveCloudData === 'function') {
-                        saveCloudData('匯入了設定檔檔案');
+                        saveCloudData('新增匯入了設定檔單字與資料');
                     }
-                    showCustomAlert(`設定檔匯入成功！已還原 ${words.length} 個單字與所有組合紀錄！`);
+                    showCustomAlert(`設定檔已成功以「新增」方式匯入！\n新增單字：${addedWordsCount} 個 (略過重複 ${skippedWordsCount} 個)\n目前單字總數：${words.length} 個。`);
                 } catch (err) {
                     showCustomAlert('設定檔格式錯誤或損毀，無法解析！');
                 }
@@ -3930,33 +3955,64 @@
                 if (res && res.data) {
                     const data = res.data;
                     let hasContent = false;
+                    // 雲端單字合併新增 (保留本地與雲端所有單字，去重)
                     if (Array.isArray(data.words) && data.words.length > 0) {
-                        words = data.words;
+                        const existingKeys = new Set(words.map(w => `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`));
+                        let added = 0;
+                        data.words.forEach(item => {
+                            const key = `${(item.word || '').trim().toLowerCase()}__${(item.translation || '').trim()}`;
+                            if (!existingKeys.has(key)) {
+                                words.push(JSON.parse(JSON.stringify(item)));
+                                existingKeys.add(key);
+                                added++;
+                            }
+                        });
+                        practiceWords = [...words];
                         localStorage.setItem('english_flashcards_data', JSON.stringify(words));
                         updateWordList();
                         hasContent = true;
                     }
+                    // 雲端自訂組合合併新增 (去重)
                     if (data.customWordDecks && typeof data.customWordDecks === 'object' && Object.keys(data.customWordDecks).length > 0) {
-                        customWordDecks = data.customWordDecks;
+                        for (const [deckName, deckWords] of Object.entries(data.customWordDecks)) {
+                            if (Array.isArray(deckWords)) {
+                                if (!customWordDecks[deckName]) {
+                                    customWordDecks[deckName] = JSON.parse(JSON.stringify(deckWords));
+                                } else {
+                                    const currentDeckKeys = new Set(customWordDecks[deckName].map(w => `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`));
+                                    deckWords.forEach(w => {
+                                        const key = `${(w.word || '').trim().toLowerCase()}__${(w.translation || '').trim()}`;
+                                        if (!currentDeckKeys.has(key)) {
+                                            customWordDecks[deckName].push(JSON.parse(JSON.stringify(w)));
+                                            currentDeckKeys.add(key);
+                                        }
+                                    });
+                                }
+                            }
+                        }
                         localStorage.setItem('customWordDecks', JSON.stringify(customWordDecks));
                         updateCustomDeckSelect();
                         hasContent = true;
                     }
-                    if (Array.isArray(data.practiceHistory)) {
-                        localStorage.setItem('practiceHistory', JSON.stringify(data.practiceHistory));
-                        renderPracticeHistory();
-                        hasContent = true;
-                    }
-                    if (Array.isArray(data.spellHistory)) {
-                        localStorage.setItem('spellHistory', JSON.stringify(data.spellHistory));
-                        renderSpellHistory();
-                        hasContent = true;
-                    }
-                    if (Array.isArray(data.examHistory)) {
-                        localStorage.setItem('examHistory', JSON.stringify(data.examHistory));
-                        renderExamHistory();
-                        hasContent = true;
-                    }
+                    // 歷史紀錄合併新增
+                    ['practiceHistory', 'spellHistory', 'examHistory'].forEach(hKey => {
+                        if (Array.isArray(data[hKey])) {
+                            let curHist = JSON.parse(localStorage.getItem(hKey) || '[]');
+                            let existingIds = new Set(curHist.map(h => h.id || h.date));
+                            data[hKey].forEach(hItem => {
+                                let id = hItem.id || hItem.date;
+                                if (!existingIds.has(id)) {
+                                    curHist.push(hItem);
+                                    existingIds.add(id);
+                                }
+                            });
+                            localStorage.setItem(hKey, JSON.stringify(curHist));
+                            hasContent = true;
+                        }
+                    });
+                    renderPracticeHistory();
+                    renderSpellHistory();
+                    renderExamHistory();
                     if (data.settings) {
                         if (data.settings.speechRate && document.getElementById('speechRate')) {
                             document.getElementById('speechRate').value = data.settings.speechRate;
@@ -3975,6 +4031,8 @@
                     // 如果雲端尚無資料但本地有，初次自動備份上雲端
                     if (!hasContent && words.length > 0) {
                         saveAppData('初次同步本地資料至雲端帳號');
+                    } else if (hasContent) {
+                        showCustomToast('已同步合併帳號雲端資料！');
                     }
                 } else {
                     if (words.length > 0) {
@@ -4138,13 +4196,15 @@
                 inp.addEventListener('click', () => openExamVkFor(idx));
                 inp.addEventListener('focus', () => openExamVkFor(idx));
                 inp.addEventListener('input', function() {
-                    if (/[\u4e00-\u9fa5]/.test(this.value)) {
-                        this.value = this.value.replace(/[\u4e00-\u9fa5]/g, '');
-                        showCustomToast('防全中文機制生效：英文單字欄位已自動過濾中文字元！');
-                    }
                     const label = document.getElementById('examVkTargetLabel');
                     if (label && activeExamWordInputIdx === idx) {
                         label.innerHTML = `<span class="material-symbols-outlined" style="font-size: 16px; color:#ffb74d;">edit</span> 第 ${idx + 1} 題 英文：<strong style="color: #64b5f6; font-size: 1.15em;">${escapeHtml(this.value) || '(未填)'}</strong>`;
+                    }
+                });
+                inp.addEventListener('blur', function() {
+                    const val = this.value.trim();
+                    if (val && /[\u4e00-\u9fa5]/.test(val)) {
+                        showCustomToast(`第 ${idx + 1} 題英文欄位包含中文字元，交卷時需為英文！`);
                     }
                 });
             });
@@ -4773,7 +4833,30 @@
 
             modalBody.innerHTML = bodyHtml;
             modal.classList.remove('hidden');
+            modal.scrollTop = 0;
+            const mBox = modal.querySelector('.modal-box');
+            if (mBox) mBox.scrollTop = 0;
         }
+
+        // 點擊背景遮罩關閉歷史詳細紀錄視窗
+        document.addEventListener('DOMContentLoaded', () => {
+            const reviewM = document.getElementById('endScreenReviewModal');
+            if (reviewM) {
+                reviewM.addEventListener('click', (e) => {
+                    if (e.target === reviewM) closeEndScreenReviewModal();
+                });
+            }
+            const globalHistM = document.getElementById('globalHistoryModal');
+            if (globalHistM) {
+                globalHistM.addEventListener('click', (e) => {
+                    if (e.target === globalHistM) closeGlobalHistoryModal();
+                });
+            }
+            // 頁面啟動立即渲染各模式歷史紀錄
+            renderPracticeHistory();
+            renderSpellHistory();
+            renderExamHistory();
+        });
 
         function closeEndScreenReviewModal() {
             const modal = document.getElementById('endScreenReviewModal');
