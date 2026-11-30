@@ -47,21 +47,356 @@ const selModel = document.getElementById('model-select');
 const apiKeyContainer = document.getElementById('api-key-container');
 const apiKeyInput = document.getElementById('api-key-input');
 
-if (localStorage.getItem('selectedModel')) selModel.value = localStorage.getItem('selectedModel');
 if (localStorage.getItem('geminiApiKey')) apiKeyInput.value = localStorage.getItem('geminiApiKey');
 
+apiKeyInput.addEventListener('input', () => {
+    localStorage.setItem('geminiApiKey', apiKeyInput.value);
+});
+
+const MODEL_CATALOG = [
+    { id: 'Qwen2.5-7B-Instruct-q4f16_1-MLC', name: 'Qwen2.5 7B (本機)', type: 'local', minVramGB: 5.2, chineseScore: 98, reasoningScore: 94, perfScore: 85, requiresF16: true, note: '中文最強・高推理' },
+    { id: 'gemma-2-9b-it-q4f16_1-MLC', name: 'Gemma 2 9B (本機)', type: 'local', minVramGB: 6.4, chineseScore: 84, reasoningScore: 95, perfScore: 80, requiresF16: true, note: '高推理・Google開源' },
+    { id: 'Llama-3.1-8B-Instruct-q4f16_1-MLC', name: 'Llama 3.1 8B (本機)', type: 'local', minVramGB: 5.0, chineseScore: 78, reasoningScore: 88, perfScore: 84, requiresF16: true, note: '中高推理・Meta' },
+    { id: 'Qwen2.5-3B-Instruct-q4f16_1-MLC', name: 'Qwen2.5 3B (本機)', type: 'local', minVramGB: 2.5, chineseScore: 92, reasoningScore: 86, perfScore: 94, requiresF16: true, note: '中文極佳・輕量高效' },
+    { id: 'Phi-3.5-mini-instruct-q4f16_1-MLC', name: 'Phi-3.5 Mini (本機)', type: 'local', minVramGB: 2.6, chineseScore: 76, reasoningScore: 84, perfScore: 90, requiresF16: true, note: '輕量推理・微軟' },
+    { id: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC', name: 'Qwen2.5 1.5B (本機)', type: 'local', minVramGB: 1.5, chineseScore: 84, reasoningScore: 74, perfScore: 96, requiresF16: true, note: '中文佳・極輕量' },
+    { id: 'Qwen2.5-1.5B-Instruct-q4f32_1-MLC', name: 'Qwen2.5 1.5B FP32 (無FP16備援)', type: 'local', minVramGB: 2.4, chineseScore: 84, reasoningScore: 74, perfScore: 70, requiresF16: false, note: '相容模式・較吃顯存' },
+    { id: 'Phi-3-mini-4k-instruct-q4f16_1-MLC', name: 'Phi-3 Mini (本機舊版)', type: 'local', minVramGB: 2.5, chineseScore: 70, reasoningScore: 76, perfScore: 88, requiresF16: true, note: '極輕量快速' },
+    { id: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', name: 'Qwen2.5 0.5B (極限超輕量)', type: 'local', minVramGB: 0.9, chineseScore: 70, reasoningScore: 55, perfScore: 98, requiresF16: true, note: '低階顯卡保底' },
+    { id: 'gemini-1.5-pro-latest', name: 'Gemini 1.5 Pro (需 API 金鑰)', type: 'api', minVramGB: 0, chineseScore: 99, reasoningScore: 99, perfScore: 90, requiresF16: false, note: '雲端旗艦・不吃顯卡' },
+    { id: 'gemini-1.5-flash-latest', name: 'Gemini 1.5 Flash (需 API 金鑰)', type: 'api', minVramGB: 0, chineseScore: 96, reasoningScore: 94, perfScore: 98, requiresF16: false, note: '雲端高速・不吃顯卡' }
+];
+
+let hardwareProfile = {
+    hasWebGPU: false,
+    isSoftware: false,
+    gpuName: '未偵測',
+    supportsF16: false,
+    maxBufferSizeGB: 0,
+    ramGB: 0,
+    cpuCores: 0,
+    estimatedVramGB: 0,
+    tier: 'unsupported'
+};
+
+let currentLoadedContextWindow = 4096;
+
+function estimateVramFromGpu(gpuName, maxBufferSizeGB, ramGB) {
+    const g = (gpuName || '').toLowerCase();
+    // High-end discrete GPUs
+    if (/rtx\s*(4090|4080|4070|3090|3080|3070|5090|5080|5070)|rx\s*(7900|7800|6900|6800)|apple\s*m\d+\s*(max|ultra)/i.test(g)) {
+        return 10.0;
+    }
+    // Mid-range discrete GPUs / Apple Pro
+    if (/rtx\s*(4060|3060|2080|2070)|rx\s*(7700|7600|6700|6600)|arc\s*a(770|750|580)|apple\s*m\d+\s*pro/i.test(g)) {
+        return 7.5;
+    }
+    // Entry discrete GPUs
+    if (/rtx\s*(3050|2060)|gtx\s*(1660|1650|1080|1070|1060)|rx\s*(6500|6400|580|570)/i.test(g)) {
+        return 4.0;
+    }
+    // Apple Silicon unified memory
+    if (/apple\s*m\d+/i.test(g)) {
+        return ramGB >= 8 ? 5.0 : 2.5;
+    }
+    // Integrated GPUs
+    if (/intel|iris|uhd|hd\s*graphics|radeon\(tm\)\s*graphics|vega/i.test(g)) {
+        if (maxBufferSizeGB >= 2 && ramGB >= 8) return 3.0;
+        return 1.8;
+    }
+    // Fallback based on buffer limits & RAM
+    if (maxBufferSizeGB >= 2.0 && ramGB >= 8) return 4.5;
+    if (maxBufferSizeGB >= 1.0 && ramGB >= 4) return 2.8;
+    return 1.5;
+}
+
+async function detectHardwareProfile() {
+    const ramGB = navigator.deviceMemory || 0;
+    const cpuCores = navigator.hardwareConcurrency || 0;
+    let hasWebGPU = !!navigator.gpu;
+    let isSoftware = false;
+    let gpuName = '不支援 WebGPU';
+    let supportsF16 = false;
+    let maxBufferSizeGB = 0;
+    let estimatedVramGB = 0;
+
+    if (hasWebGPU) {
+        try {
+            let adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+            if (!adapter) adapter = await navigator.gpu.requestAdapter();
+            if (adapter) {
+                const info = adapter.info || (adapter.requestAdapterInfo ? await adapter.requestAdapterInfo() : {}) || {};
+                gpuName = info.description || info.device || info.architecture || info.vendor || 'WebGPU 相容顯示卡';
+                isSoftware = /swiftshader|llvmpipe|microsoft basic render|software/i.test(gpuName);
+                supportsF16 = adapter.features ? adapter.features.has('shader-f16') : false;
+                maxBufferSizeGB = (adapter.limits?.maxBufferSize || 0) / (1024 ** 3);
+                if (!isSoftware) {
+                    estimatedVramGB = estimateVramFromGpu(gpuName, maxBufferSizeGB, ramGB);
+                }
+            } else {
+                hasWebGPU = false;
+            }
+        } catch (e) {
+            hasWebGPU = false;
+        }
+    }
+
+    let tier = 'unsupported';
+    if (hasWebGPU && !isSoftware) {
+        if (estimatedVramGB >= 7.0) tier = 'high';
+        else if (estimatedVramGB >= 4.0) tier = 'medium';
+        else if (estimatedVramGB >= 2.0) tier = 'low';
+        else tier = 'minimal';
+    }
+
+    hardwareProfile = { hasWebGPU, isSoftware, gpuName, supportsF16, maxBufferSizeGB, ramGB, cpuCores, estimatedVramGB, tier };
+    renderHardwareCard();
+}
+
+function renderHardwareCard() {
+    const tierMap = {
+        high: { text: '高階效能', cls: 'bg-success' },
+        medium: { text: '中階效能', cls: 'bg-primary' },
+        low: { text: '入門 / 輕量效能', cls: 'bg-warning text-dark' },
+        minimal: { text: '極限低記憶體', cls: 'bg-danger' },
+        unsupported: { text: '不支援本機 WebGPU', cls: 'bg-secondary' }
+    };
+    const t = tierMap[hardwareProfile.tier] || tierMap.unsupported;
+    const badge = document.getElementById('hw-tier-badge');
+    if (badge) {
+        badge.className = `badge ${t.cls}`;
+        badge.innerText = t.text;
+    }
+    const elGpu = document.getElementById('hw-gpu');
+    const elVram = document.getElementById('hw-vram');
+    const elWebgpu = document.getElementById('hw-webgpu');
+    const elSys = document.getElementById('hw-sys');
+    if (elGpu) elGpu.innerText = hardwareProfile.gpuName;
+    if (elVram) elVram.innerText = hardwareProfile.tier === 'unsupported' ? '0 GB' : `約 ${hardwareProfile.estimatedVramGB.toFixed(1)} GB (推估)`;
+    if (elWebgpu) elWebgpu.innerText = (hardwareProfile.hasWebGPU && !hardwareProfile.isSoftware)
+        ? `支援 / ${hardwareProfile.supportsF16 ? '支援 FP16' : '不支援 FP16'}`
+        : '不支援';
+    if (elSys) elSys.innerText = `${hardwareProfile.ramGB ? hardwareProfile.ramGB + '+ GB RAM' : 'RAM 未知'} / ${hardwareProfile.cpuCores || '?'} 核心`;
+}
+
+function getAiSettings() {
+    const mode = document.querySelector('input[name="aiSettingMode"]:checked')?.value || 'auto';
+    return {
+        mode,
+        contextWindow: parseInt(document.getElementById('setting-ctx')?.value || '4096', 10),
+        maxTokens: parseInt(document.getElementById('setting-max-tokens')?.value || '1024', 10),
+        ragMaxChars: parseInt(document.getElementById('setting-rag-chars')?.value || '1500', 10),
+        temperature: parseFloat(document.getElementById('setting-temp')?.value || '0.1')
+    };
+}
+
+function applyAutoAiSettings() {
+    const presets = {
+        high: { ctx: '4096', maxTokens: '1024', rag: '2200', temp: '0.1' },
+        medium: { ctx: '4096', maxTokens: '1024', rag: '1500', temp: '0.1' },
+        low: { ctx: '2048', maxTokens: '768', rag: '1200', temp: '0.1' },
+        minimal: { ctx: '1024', maxTokens: '512', rag: '800', temp: '0.1' },
+        unsupported: { ctx: '4096', maxTokens: '2048', rag: '3000', temp: '0.1' }
+    };
+    const p = presets[hardwareProfile.tier] || presets.low;
+    document.getElementById('setting-ctx').value = p.ctx;
+    document.getElementById('setting-max-tokens').value = p.maxTokens;
+    document.getElementById('setting-rag-chars').value = p.rag;
+    document.getElementById('setting-temp').value = p.temp;
+    document.getElementById('setting-temp-val').innerText = p.temp;
+}
+
+function getKvOverheadGB(contextWindow, maxTokens) {
+    let overhead = 0;
+    if (contextWindow <= 1024) overhead = -0.5;
+    else if (contextWindow <= 2048) overhead = -0.25;
+    else if (contextWindow <= 4096) overhead = 0;
+    else overhead = 1.6;
+    if (maxTokens >= 2048) overhead += 0.3;
+    return overhead;
+}
+
+function classifyModel(model, hw, settings) {
+    const score = model.chineseScore * 0.4 + model.reasoningScore * 0.35 + model.perfScore * 0.25;
+    if (model.type === 'api') {
+        return { group: 'recommended', reason: model.note, score };
+    }
+    if (!hw.hasWebGPU || hw.isSoftware) {
+        return { group: 'forbidden', reason: '無 WebGPU 加速', score };
+    }
+    if (model.requiresF16 && !hw.supportsF16) {
+        return { group: 'forbidden', reason: 'GPU 不支援 FP16', score };
+    }
+    const neededVram = Math.max(0.6, model.minVramGB + getKvOverheadGB(settings.contextWindow, settings.maxTokens));
+    if (hw.estimatedVramGB < neededVram * 0.75) {
+        return { group: 'forbidden', reason: `需約 ${neededVram.toFixed(1)}GB VRAM，顯存嚴重不足`, score };
+    }
+    if (hw.estimatedVramGB < neededVram) {
+        return { group: 'discouraged', reason: `需約 ${neededVram.toFixed(1)}GB VRAM，極易 OOM 當機`, score };
+    }
+    if (hw.estimatedVramGB < neededVram + 0.7) {
+        return { group: 'notRecommended', reason: `需約 ${neededVram.toFixed(1)}GB VRAM，顯存緊繃可能偏慢`, score };
+    }
+    if (!model.requiresF16 && hw.supportsF16) {
+        return { group: 'notRecommended', reason: 'FP32 相容版，建議改用 FP16 模型', score };
+    }
+    if (hw.estimatedVramGB >= 4.5 && model.minVramGB < 1.2) {
+        return { group: 'notRecommended', reason: '模型過小，建議選較大模型提升準確度', score };
+    }
+    return { group: 'recommended', reason: `${model.note}・約需 ${neededVram.toFixed(1)}GB VRAM`, score };
+}
+
+function updateAiSettingRangeIndicator() {
+    const settings = getAiSettings();
+    const selectedId = selModel.value;
+    const model = MODEL_CATALOG.find(m => m.id === selectedId) || MODEL_CATALOG[0];
+    const badge = document.getElementById('ai-setting-range-badge');
+    const desc = document.getElementById('ai-setting-range-desc');
+    if (!badge || !desc) return;
+
+    if (model.type === 'api') {
+        badge.className = 'badge bg-success';
+        badge.innerText = '範圍：推薦 (雲端 API)';
+        desc.innerText = '目前選擇雲端 API 模型，參數僅影響回覆長度與檢索字數，不會消耗本機顯卡資源。';
+        return;
+    }
+
+    const res = classifyModel(model, hardwareProfile, settings);
+    const contextTooSmallForRag = (settings.ragMaxChars >= 2200 && settings.contextWindow <= 1024);
+
+    if (res.group === 'forbidden') {
+        badge.className = 'badge bg-danger';
+        badge.innerText = '範圍：絕對不能使用';
+        desc.innerText = `目前參數加上模型需求已超過硬體極限 (${res.reason})，執行必定失敗或當機。`;
+    } else if (res.group === 'discouraged') {
+        badge.className = 'badge bg-warning text-dark';
+        badge.innerText = '範圍：建議不要使用';
+        desc.innerText = `目前設定對本機顯存壓力過高 (${res.reason})，建議調低 Context 視窗或改選更輕量模型。`;
+    } else if (res.group === 'notRecommended' || contextTooSmallForRag || (settings.contextWindow >= 8192 && hardwareProfile.tier !== 'high')) {
+        badge.className = 'badge bg-info text-dark';
+        badge.innerText = '範圍：不推薦';
+        desc.innerText = contextTooSmallForRag
+            ? '校規檢索字數過長但 Context 視窗偏小，可能截斷條文或使回覆品質下降。'
+            : `目前設定尚可運行但效能或餘裕不理想 (${res.reason})。`;
+    } else {
+        badge.className = 'badge bg-success';
+        badge.innerText = '範圍：推薦';
+        desc.innerText = `目前參數落在電腦安全且流暢的運作範圍內 (${res.reason})。`;
+    }
+}
+
+function renderModelSelect(autoSelectBest = false) {
+    const settings = getAiSettings();
+    const prevValue = selModel.value;
+
+    const groups = {
+        recommended: { label: '推薦 (依效能・中文・推理排序)', items: [] },
+        notRecommended: { label: '不推薦', items: [] },
+        discouraged: { label: '建議不要使用 (高風險卡頓 / OOM)', items: [] },
+        forbidden: { label: '絕對不能使用 (硬體不足 / 不支援)', items: [] }
+    };
+
+    for (const m of MODEL_CATALOG) {
+        const cls = classifyModel(m, hardwareProfile, settings);
+        groups[cls.group].items.push({ ...m, reason: cls.reason, score: cls.score });
+    }
+
+    for (const key of Object.keys(groups)) {
+        groups[key].items.sort((a, b) => b.score - a.score);
+    }
+
+    selModel.innerHTML = '';
+    let bestModel = null;
+
+    // Choose best recommended local model first; fallback to best notRecommended local; fallback to Gemini Flash API
+    const bestRecLocal = groups.recommended.items.find(i => i.type === 'local');
+    const bestNotRecLocal = groups.notRecommended.items.find(i => i.type === 'local');
+    const bestApi = groups.recommended.items.find(i => i.id === 'gemini-1.5-flash-latest') || groups.recommended.items.find(i => i.type === 'api');
+    bestModel = bestRecLocal || bestNotRecLocal || bestApi;
+
+    for (const key of ['recommended', 'notRecommended', 'discouraged', 'forbidden']) {
+        const g = groups[key];
+        if (g.items.length === 0) continue;
+        const optgroup = document.createElement('optgroup');
+        optgroup.label = g.label;
+        for (const item of g.items) {
+            const opt = document.createElement('option');
+            opt.value = item.id;
+            opt.dataset.type = item.type;
+            opt.dataset.group = key;
+            opt.innerText = `${item.name} — ${item.reason}`;
+            if (key === 'forbidden') opt.disabled = true;
+            optgroup.appendChild(opt);
+        }
+        selModel.appendChild(optgroup);
+    }
+
+    if (autoSelectBest && bestModel) {
+        selModel.value = bestModel.id;
+    } else if (prevValue) {
+        const matchingOpt = Array.from(selModel.options).find(o => o.value === prevValue && !o.disabled);
+        selModel.value = matchingOpt ? prevValue : (bestModel ? bestModel.id : '');
+    } else if (bestModel) {
+        selModel.value = bestModel.id;
+    }
+
+    const recLabel = document.getElementById('hw-recommended-name');
+    if (recLabel && bestModel) {
+        recLabel.innerText = bestModel.name;
+    }
+
+    selModel.dispatchEvent(new Event('change'));
+}
+
+function toggleAiSettingInputs(isCustom) {
+    ['setting-ctx', 'setting-max-tokens', 'setting-rag-chars', 'setting-temp'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = !isCustom;
+    });
+}
+
+document.querySelectorAll('input[name="aiSettingMode"]').forEach(radio => {
+    radio.addEventListener('change', () => {
+        const isCustom = radio.value === 'custom';
+        toggleAiSettingInputs(isCustom);
+        if (!isCustom) {
+            applyAutoAiSettings();
+            renderModelSelect(true);
+        } else {
+            renderModelSelect(false);
+            updateAiSettingRangeIndicator();
+        }
+    });
+});
+
+['setting-ctx', 'setting-max-tokens', 'setting-rag-chars', 'setting-temp'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', () => {
+        if (id === 'setting-temp') {
+            document.getElementById('setting-temp-val').innerText = el.value;
+        }
+        renderModelSelect(false);
+        updateAiSettingRangeIndicator();
+    });
+});
+
+document.getElementById('btn-redetect-hw')?.addEventListener('click', async () => {
+    await detectHardwareProfile();
+    const isAuto = document.getElementById('mode-auto')?.checked;
+    if (isAuto) applyAutoAiSettings();
+    renderModelSelect(isAuto);
+    updateAiSettingRangeIndicator();
+});
+
 selModel.addEventListener('change', () => {
-    localStorage.setItem('selectedModel', selModel.value);
-    if (selModel.selectedOptions[0].dataset.type === 'api') {
+    const selectedOpt = selModel.selectedOptions[0];
+    if (selectedOpt && selectedOpt.dataset.type === 'api') {
         apiKeyContainer.style.display = 'block';
     } else {
         apiKeyContainer.style.display = 'none';
     }
-});
-selModel.dispatchEvent(new Event('change'));
-
-apiKeyInput.addEventListener('input', () => {
-    localStorage.setItem('geminiApiKey', apiKeyInput.value);
+    updateAiSettingRangeIndicator();
 });
 
 const selType = document.getElementById('sel-type');
@@ -350,7 +685,7 @@ async function extractTextFromPDFUrl(url) {
 
 let currentLoadedModelId = "";
 
-async function initModel(targetModelId) {
+async function initModel(targetModelId, contextWindowSize = 4096) {
     document.getElementById('loading-overlay').style.display = 'block';
     const progressEl = document.getElementById('loading-progress');
     const pBar = document.getElementById('progress-bar');
@@ -397,8 +732,9 @@ async function initModel(targetModelId) {
             }
         });
         // Cap context_window_size to prevent huge KV cache allocations from causing GPU OOM
-        await engine.reload(targetModelId, { context_window_size: 4096 });
+        await engine.reload(targetModelId, { context_window_size: contextWindowSize });
         currentLoadedModelId = targetModelId;
+        currentLoadedContextWindow = contextWindowSize;
         document.getElementById('loading-overlay').style.display = 'none';
     } catch (e) {
         console.error(e);
@@ -564,7 +900,8 @@ document.getElementById('btn-search').addEventListener('click', async () => {
     if (!query) return;
     
     const selectedModelValue = selModel.value;
-    const isApi = selModel.selectedOptions[0].dataset.type === 'api';
+    const isApi = selModel.selectedOptions[0]?.dataset?.type === 'api';
+    const aiSettings = getAiSettings();
 
     const chatBox = document.getElementById('chat-box');
 
@@ -574,9 +911,9 @@ document.getElementById('btn-search').addEventListener('click', async () => {
             return;
         }
     } else {
-        if (!engine || currentLoadedModelId !== selectedModelValue) {
+        if (!engine || currentLoadedModelId !== selectedModelValue || currentLoadedContextWindow !== aiSettings.contextWindow) {
             try {
-                await initModel(selectedModelValue);
+                await initModel(selectedModelValue, aiSettings.contextWindow);
             } catch (e) {
                 const isOom = /OutOfMemory|Device was lost|MakeResident|GPUDeviceLostInfo|memory/i.test(e.message || String(e));
                 chatBox.innerHTML = isOom
@@ -599,7 +936,7 @@ document.getElementById('btn-search').addEventListener('click', async () => {
     
     let context = "";
     let usedChunks = [];
-    const MAX_CONTEXT_LENGTH = 1500;
+    const MAX_CONTEXT_LENGTH = aiSettings.ragMaxChars;
     for(let item of relevantItems) {
         if(context.length + item.contextBlock.length > MAX_CONTEXT_LENGTH) {
             break;
@@ -651,8 +988,8 @@ ${context}
         } else {
             const reply = await engine.chat.completions.create({
                 messages: aiMessages,
-                temperature: 0.1,
-                max_tokens: 1024,
+                temperature: aiSettings.temperature,
+                max_tokens: aiSettings.maxTokens,
                 repetition_penalty: 1.05,
                 frequency_penalty: 0.2,
                 presence_penalty: 0
@@ -733,6 +1070,13 @@ window.navigateHighlight = function(direction) {
 renderHistory();
 // Load the file index dynamically
 loadSchoolTree();
+// Detect hardware, apply auto AI settings, and classify/auto-select models
+(async () => {
+    await detectHardwareProfile();
+    applyAutoAiSettings();
+    renderModelSelect(true);
+    updateAiSettingRangeIndicator();
+})();
 
 window.restoreHistoryTurn = function(index) {
     const turn = chatHistory[index];

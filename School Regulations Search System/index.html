@@ -98,17 +98,86 @@
     <div class="container">
         <div class="main-card">
             
-            <h4 class="mt-2 mb-3 border-bottom pb-2"><i class="fas fa-cog"></i> AI 查詢設定</h4>
+            <h4 class="mt-2 mb-3 border-bottom pb-2"><i class="fas fa-cog"></i> 電腦性能偵測與 AI 查詢設定</h4>
+
+            <!-- 電腦性能顯示卡片 -->
+            <div class="card bg-light border-0 mb-3">
+                <div class="card-body py-2 px-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold text-dark"><i class="fas fa-desktop text-primary"></i> 電腦硬體性能偵測</span>
+                        <div class="d-flex align-items-center gap-2">
+                            <span id="hw-tier-badge" class="badge bg-secondary">偵測中...</span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="btn-redetect-hw">
+                                <i class="fas fa-sync-alt"></i> 重新偵測
+                            </button>
+                        </div>
+                    </div>
+                    <div id="hw-info-grid" class="row g-2 small text-muted">
+                        <div class="col-md-6"><i class="fas fa-microchip"></i> GPU：<span id="hw-gpu">偵測中...</span></div>
+                        <div class="col-md-3"><i class="fas fa-memory"></i> 推估可用 VRAM：<span id="hw-vram">-</span></div>
+                        <div class="col-md-3"><i class="fas fa-bolt"></i> WebGPU / FP16：<span id="hw-webgpu">-</span></div>
+                        <div class="col-md-6"><i class="fas fa-server"></i> 系統 RAM / CPU：<span id="hw-sys">-</span></div>
+                        <div class="col-md-6"><i class="fas fa-star text-warning"></i> 自動推薦模型：<span id="hw-recommended-name" class="fw-bold text-primary">計算中...</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AI 設定（自動 / 自訂） -->
+            <div class="card border mb-3">
+                <div class="card-body py-2 px-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <span class="fw-bold text-dark"><i class="fas fa-sliders-h text-primary"></i> AI 運作參數設定</span>
+                        <div class="d-flex align-items-center gap-2">
+                            <span id="ai-setting-range-badge" class="badge bg-success">範圍：推薦</span>
+                            <div class="btn-group btn-group-sm" role="group">
+                                <input type="radio" class="btn-check" name="aiSettingMode" id="mode-auto" value="auto" checked>
+                                <label class="btn btn-outline-primary" for="mode-auto">自動（依性能）</label>
+                                <input type="radio" class="btn-check" name="aiSettingMode" id="mode-custom" value="custom">
+                                <label class="btn btn-outline-primary" for="mode-custom">自訂</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row g-2 small">
+                        <div class="col-md-3 col-6">
+                            <label class="form-label mb-1 fw-bold" for="setting-ctx">上下文視窗 (Context)</label>
+                            <select id="setting-ctx" class="form-select form-select-sm" disabled>
+                                <option value="1024">1024 tokens (極省顯存)</option>
+                                <option value="2048">2048 tokens (輕量)</option>
+                                <option value="4096" selected>4096 tokens (標準)</option>
+                                <option value="8192">8192 tokens (高顯存消耗)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3 col-6">
+                            <label class="form-label mb-1 fw-bold" for="setting-max-tokens">最大回覆長度</label>
+                            <select id="setting-max-tokens" class="form-select form-select-sm" disabled>
+                                <option value="512">512 tokens (簡短)</option>
+                                <option value="768">768 tokens (適中)</option>
+                                <option value="1024" selected>1024 tokens (標準)</option>
+                                <option value="2048">2048 tokens (長篇)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3 col-6">
+                            <label class="form-label mb-1 fw-bold" for="setting-rag-chars">校規檢索字數上限</label>
+                            <select id="setting-rag-chars" class="form-select form-select-sm" disabled>
+                                <option value="800">800 字 (極速)</option>
+                                <option value="1200">1200 字 (輕量)</option>
+                                <option value="1500" selected>1500 字 (標準)</option>
+                                <option value="2200">2200 字 (完整)</option>
+                                <option value="3000">3000 字 (超長)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3 col-6">
+                            <label class="form-label mb-1 fw-bold" for="setting-temp">回答彈性 (Temperature): <span id="setting-temp-val">0.1</span></label>
+                            <input type="range" id="setting-temp" class="form-range" min="0" max="0.8" step="0.1" value="0.1" disabled>
+                        </div>
+                    </div>
+                    <div id="ai-setting-range-desc" class="small text-muted mt-2">正在依據電腦性能計算最佳參數...</div>
+                </div>
+            </div>
             
-            <h5 class="mb-2 mt-3"><i class="fas fa-brain"></i> 選擇 AI 模型 (依智商排序)</h5>
+            <h5 class="mb-2 mt-3"><i class="fas fa-brain"></i> 選擇 AI 模型 (已依電腦性能自動分級與推薦)</h5>
             <select id="model-select" class="form-select mb-2">
-                <option value="gemini-1.5-pro-latest" data-type="api">Gemini 1.5 Pro (需 API 金鑰，不吃本機顯卡) - 智商極高</option>
-                <option value="gemini-1.5-flash-latest" data-type="api">Gemini 1.5 Flash (需 API 金鑰，不吃本機顯卡) - 智商高</option>
-                <option value="Qwen2-7B-Instruct-q4f32_1-MLC" data-type="local">Qwen2 7B (本機模型，需約 6GB+ VRAM) - 智商高 (中文極佳)</option>
-                <option value="gemma-2-9b-it-q4f16_1-MLC" data-type="local">Gemma 2 9B (本機模型，需約 6GB+ VRAM) - 智商高 (Google開源)</option>
-                <option value="Llama-3.1-8B-Instruct-q4f32_1-MLC" data-type="local">Llama 3.1 8B (本機模型，需約 6GB+ VRAM) - 智商中高 [Meta]</option>
-                <option value="Phi-3.5-mini-instruct-q4f16_1-MLC" data-type="local">Phi-3.5 Mini (本機模型，需約 2.5GB VRAM) - 智商中高 (微軟最新版)</option>
-                <option value="Phi-3-mini-4k-instruct-q4f16_1-MLC" data-type="local" selected>Phi-3 Mini (本機模型，需約 2.5GB VRAM) - 智商中 (極輕量快速)</option>
+                <option value="" disabled selected>正在偵測硬體並載入模型分級...</option>
             </select>
             
             <div id="api-key-container" class="mb-3" style="display: none;">
@@ -209,10 +278,10 @@
     </div>
     
     <div style="position: fixed; bottom: 10px; right: 15px; color: #888; font-size: 0.85rem; z-index: 100; font-weight: bold;">
-        v1.3.1
+        v1.4.0
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script type="module" src="./app.js?v=10"></script>
+    <script type="module" src="./app.js?v=11"></script>
 </body>
 </html>
