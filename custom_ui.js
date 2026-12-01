@@ -318,12 +318,15 @@
         var currentHost = window.location.hostname;
 
         // 若當前在 Vercel (新網站) 或其它網域：自動將頁面中所有寫死 pandapanda6666.github.io 的內部連結改寫為當前網域
+        // (但保留外部獨立儲存庫與標記 data-keep-origin="true" 的連結)
         if (currentHost !== OLD_HOST) {
             var allLinks = document.querySelectorAll('a[href*="pandapanda6666.github.io"]');
             allLinks.forEach(function(a) {
                 if (a.id === 'site-nav-version-switch' || a.id === 'migration-return-btn') return;
+                if (a.getAttribute('data-keep-origin') === 'true') return;
                 try {
                     var parsed = new URL(a.href);
+                    if (parsed.pathname.indexOf('/think-for-animals') === 0) return;
                     a.href = currentOrigin + parsed.pathname + parsed.search + parsed.hash;
                 } catch(e) {}
             });

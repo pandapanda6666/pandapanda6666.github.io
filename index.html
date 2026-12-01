@@ -2278,6 +2278,7 @@
                 seeker: '探險者系列',
                 shop: '胖達商城',
                 tenTrillion: '十兆分之一',
+                thinkForAnimals: '為牠們想運動官網',
                 adminHub: '伺服器與網站管理',
                 youtube: 'YouTube頻道',
                 facebook: 'Facebook',
@@ -2336,6 +2337,7 @@
                 seeker: '探險者系列',
                 shop: '胖達商城',
                 tenTrillion: '十兆分之一',
+                thinkForAnimals: '為牠們想運動官網',
                 adminHub: '伺服器與網站管理',
                 youtube: 'YouTube頻道',
                 facebook: 'Facebook',
@@ -2398,6 +2400,7 @@
                 seeker: '探险者系列',
                 shop: '胖达商城',
                 tenTrillion: '十兆分之一',
+                thinkForAnimals: '为它们想运动官网',
                 adminHub: '服务器与网站管理',
                 youtube: 'YouTube频道',
                 facebook: 'Facebook',
@@ -2460,6 +2463,7 @@
                 seeker: 'シーカーシリーズ',
                 shop: 'パンダショップ',
                 tenTrillion: '10兆分の1',
+                thinkForAnimals: '動物の視点から考える',
                 adminHub: 'サーバーとサイト管理',
                 youtube: 'YouTubeチャンネル',
                 facebook: 'Facebook',
@@ -2522,6 +2526,7 @@
                 seeker: 'Seeker Series',
                 shop: 'Panda Shop',
                 tenTrillion: '1 in 10 Trillion',
+                thinkForAnimals: "Think from an animal's POV",
                 adminHub: 'Server & Site Hub',
                 youtube: 'YouTube Channel',
                 facebook: 'Facebook',
@@ -3084,6 +3089,8 @@
 
         function renderAuthUI() {
             const authContainer = document.getElementById('auth-container');
+            if (!authContainer) return;
+            if (!window.authInfo) window.authInfo = { isAuth: false };
             const currentUrl = window.location.origin + window.location.pathname;
             const t = (typeof siteI18n !== 'undefined' && siteI18n[window.currentSiteLang]) ? siteI18n[window.currentSiteLang] : ((typeof siteI18n !== 'undefined' && siteI18n['zh-TW']) ? siteI18n['zh-TW'] : {});
 
@@ -3468,7 +3475,8 @@
             { id: 'shop', name: '胖達商城', url: './shop/', icon: 'fas fa-store', targetBlank: false, transKey: 'shop', isDefault: true },
             { id: 'seeker', name: '探險者系列', url: './Seeker/', icon: 'fas fa-compass', targetBlank: false, transKey: 'seeker', isDefault: true },
             { id: 'game', name: '遊戲專區', url: './game/', icon: 'fas fa-gamepad', targetBlank: false, transKey: 'gameNav', isDefault: true },
-            { id: 'tenTrillion', name: '十兆分之一', url: './game/1%20in%2010%20trillion/', icon: 'fas fa-dice', targetBlank: false, transKey: 'tenTrillion', isDefault: true }
+            { id: 'tenTrillion', name: '十兆分之一', url: './game/1%20in%2010%20trillion/', icon: 'fas fa-dice', targetBlank: false, transKey: 'tenTrillion', isDefault: true },
+            { id: 'thinkForAnimals', name: '為牠們想運動官網', url: 'https://pandapanda6666.github.io/think-for-animals/', icon: 'fas fa-paw', targetBlank: true, transKey: 'thinkForAnimals', isDefault: true }
         ];
 
         const DEFAULT_EXTERNAL_NAV_ITEMS = [
@@ -3505,7 +3513,12 @@
                 const stored = localStorage.getItem('panda_software_nav_items');
                 if (stored) {
                     const arr = JSON.parse(stored);
-                    if (Array.isArray(arr) && arr.length > 0) return arr;
+                    if (Array.isArray(arr) && arr.length > 0) {
+                        if (!arr.some(it => it && (it.id === 'thinkForAnimals' || (it.url && it.url.includes('think-for-animals'))))) {
+                            arr.push({ id: 'thinkForAnimals', name: '為牠們想運動官網', url: 'https://pandapanda6666.github.io/think-for-animals/', icon: 'fas fa-paw', targetBlank: true, transKey: 'thinkForAnimals', isDefault: true });
+                        }
+                        return arr;
+                    }
                 }
             } catch(e) {}
             return JSON.parse(JSON.stringify(DEFAULT_SOFTWARE_NAV_ITEMS));
@@ -3548,8 +3561,9 @@
                 const iconClass = item.icon || 'fas fa-cube';
                 const colorStyle = item.color ? ` style="color:${escapeHtml(item.color)};"` : '';
                 const targetAttr = item.targetBlank ? ' target="_blank" rel="noopener noreferrer"' : '';
+                const keepOriginAttr = item.url.startsWith('http') ? ' data-keep-origin="true"' : '';
                 const idAttr = item.id ? ` id="navSoftwareItem_${escapeHtml(item.id)}"` : '';
-                html += `<a href="${escapeHtml(item.url)}"${targetAttr} class="nav-dropdown-item"${idAttr} itemprop="url"><span itemprop="name"><i class="${escapeHtml(iconClass)}"${colorStyle}></i> ${escapeHtml(displayName)}</span></a>`;
+                html += `<a href="${escapeHtml(item.url)}"${targetAttr}${keepOriginAttr} class="nav-dropdown-item"${idAttr} itemprop="url"><span itemprop="name"><i class="${escapeHtml(iconClass)}"${colorStyle}></i> ${escapeHtml(displayName)}</span></a>`;
             });
 
             html += `<div class="nav-dropdown-divider"></div>`;
@@ -5186,13 +5200,12 @@
                 }
             }
 
-            navLinks.forEach(link => {
-                link.addEventListener('click', function(event) {
-                    if (this.hasAttribute('data-page')) {
-                        event.preventDefault();
-                        switchPage(this.dataset.page, true);
-                    }
-                });
+            document.addEventListener('click', function(event) {
+                const link = event.target.closest('nav a.nav-link[data-page]');
+                if (link) {
+                    event.preventDefault();
+                    switchPage(link.dataset.page, true);
+                }
             });
 
             const initialPage = new URLSearchParams(window.location.search).get('page');
