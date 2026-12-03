@@ -288,7 +288,7 @@
 
                 </button>
 
-                <button onclick="toggleView('editProfile')" type="button" class="w-full bg-green-50 hover:bg-green-100 text-green-700 font-bold py-3 rounded-xl transition-all">
+                <button id="editProfileBtn" onclick="toggleView('editProfile')" type="button" class="w-full bg-green-50 hover:bg-green-100 text-green-700 font-bold py-3 rounded-xl transition-all">
 
                     修改所有個人資料
 
@@ -1721,7 +1721,7 @@
             // Profile view buttons
             const retBtn = document.getElementById('returnAppBtn');
             if (retBtn) retBtn.innerText = t.returnAppBtn;
-            const editBtn = document.querySelector('#profileView button[onclick*="editProfile"]');
+            const editBtn = document.getElementById('editProfileBtn');
             if (editBtn) editBtn.innerText = t.editProfileBtn;
             const switchBtn = document.querySelector('#profileView button[onclick*="switchAccount"]');
             if (switchBtn) switchBtn.innerText = t.switchAccountBtn;
@@ -2180,9 +2180,13 @@
 
         const urlParams = new URLSearchParams(window.location.search);
 
-        const redirectUrl = urlParams.get('from') || "";
+        const rawRedirect = urlParams.get('from') || urlParams.get('redirect') || urlParams.get('returnUrl') || "";
 
-        const requireLogin = urlParams.get('require') === '1' || urlParams.get('require') === 'true';
+        const safeReferrer = (document.referrer && !document.referrer.includes('/login-hub')) ? document.referrer : "";
+
+        const redirectUrl = rawRedirect || safeReferrer;
+
+        const requireLogin = urlParams.get('require') === '1' || urlParams.get('require') === 'true' || !!rawRedirect;
 
 
 
@@ -2734,11 +2738,7 @@ localStorage.removeItem('panda_session_token');
 
                 document.getElementById('headerSection').classList.add('hidden');
 
-                if (redirectUrl) {
-
-                    document.getElementById('returnAppBtn').classList.remove('hidden');
-
-                }
+                document.getElementById('returnAppBtn').classList.remove('hidden');
 
             } else if (view === 'editProfile') {
 
