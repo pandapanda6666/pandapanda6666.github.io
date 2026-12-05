@@ -3198,12 +3198,13 @@
                                 <span id="agy-total-badge" style="font-size:11px; background:#0f172a; color:#94a3b8; border:1px solid #334155; border-radius:999px; padding:2px 8px;">0 則</span>
                             </div>
                             <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                                <button id="agy-usage-btn" onclick="toggleAgyUsageDrawer()" title="查看帳號配額與重置時間" style="background:#1e293b; color:#fbbf24; border:1px solid #f59e0b; border-radius:8px; padding:6px 10px; font-size:12px; cursor:pointer; white-space:nowrap;"><i class="fas fa-chart-pie"></i> 額度: <span id="agy-usage-badge">--</span></button>
                                 <button onclick="toggleAgyTasksDrawer()" style="background:#334155; color:#f8fafc; border:1px solid #475569; border-radius:8px; padding:6px 10px; font-size:12px; cursor:pointer; white-space:nowrap;"><i class="fas fa-tasks"></i> 執行中 / 紀錄 (<span id="agy-running-count">0</span>)</button>
                                 <button onclick="document.getElementById('agy-sync-modal').style.display='none'" style="background:#dc2626; color:#fff; border:none; border-radius:8px; padding:6px 14px; font-size:12.5px; font-weight:bold; cursor:pointer;">關閉</button>
                             </div>
                         </div>
                         <div style="flex-shrink:0; padding:8px 16px; background:#162032; border-bottom:1px solid #334155; display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;">
-                            <select id="agy-conv-select" onchange="loadAgyMessages(this.value)" style="flex:1; min-width:180px; background:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; padding:6px 10px; font-size:13px; overflow:hidden; text-overflow:ellipsis;"></select>
+                            <select id="agy-conv-select" onchange="onAgyConvChanged(this)" style="flex:1; min-width:180px; background:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; padding:6px 10px; font-size:13px; overflow:hidden; text-overflow:ellipsis;"></select>
                             <select id="agy-model-select" title="選擇執行模型" style="flex-shrink:0; background:#0f172a; color:#e2e8f0; border:1px solid #475569; border-radius:8px; padding:6px 8px; font-size:12px;">
                                 <option value="">預設模型</option>
                                 <option value="gemini-4-hydrogen-low">Gemini 4 Low</option>
@@ -3211,10 +3212,13 @@
                                 <option value="gemini-4-hydrogen-high">Gemini 4 High</option>
                                 <option value="gemini-4-hydrogen-xhigh">Gemini 4 XHigh</option>
                             </select>
-                            <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; color:#cbd5e1; cursor:pointer; white-space:nowrap;" title="勾選後將帶入 --resume 接續目前選取的對話；取消勾選則開新對話執行">
-                                <input type="checkbox" id="agy-resume-chk" checked /> 接續此對話
+                            <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; color:#cbd5e1; cursor:pointer; white-space:nowrap;" title="僅 CLI 對話支援 --resume 接續；IDE 歷史對話勾選無效時會自動改以新對話執行">
+                                <input type="checkbox" id="agy-resume-chk" /> 接續 CLI 對話
                             </label>
-                            <button onclick="loadAgyConversations()" style="flex-shrink:0; background:#1e40af; color:#fff; border:none; border-radius:8px; padding:6px 12px; font-size:12px; cursor:pointer; white-space:nowrap;">重新整理</button>
+                            <button onclick="loadAgyConversations(); refreshAgyUsage();" style="flex-shrink:0; background:#1e40af; color:#fff; border:none; border-radius:8px; padding:6px 12px; font-size:12px; cursor:pointer; white-space:nowrap;">重新整理</button>
+                        </div>
+                        <div id="agy-usage-drawer" style="display:none; flex-shrink:0; max-height:160px; overflow-y:auto; background:#0b1324; border-bottom:1px solid #334155; padding:10px 16px;">
+                            <div style="font-size:12px; color:#94a3b8;">正在查詢帳號額度...</div>
                         </div>
                         <div id="agy-tasks-drawer" style="display:none; flex-shrink:0; max-height:190px; overflow-y:auto; background:#0f172a; border-bottom:1px solid #334155; padding:10px 16px;">
                             <div style="font-size:12px; color:#94a3b8;">正在載入執行中任務...</div>
@@ -3236,6 +3240,45 @@
             window.bindAgySocketEvents();
             window.loadAgyConversations();
             window.refreshAgyRunningTasks();
+            window.refreshAgyUsage();
+        };
+
+        window.toggleAgyUsageDrawer = function() {
+            const dr = document.getElementById('agy-usage-drawer');
+            if (!dr) return;
+            const show = dr.style.display === 'none';
+            dr.style.display = show ? 'block' : 'none';
+            if (show) window.refreshAgyUsage();
+        };
+
+        window.refreshAgyUsage = function() {
+            if (!window.socket || !window.socket.connected) return;
+            const badge = document.getElementById('agy-usage-badge');
+            const dr = document.getElementById('agy-usage-drawer');
+            window.socket.emit('getAgyUsage', (res) => {
+                if (!res || !res.success) {
+                    if (badge) badge.textContent = '無法取得';
+                    if (dr) dr.innerHTML = `<div style="font-size:12px; color:#f87171;">額度查詢失敗：${escapeHtml((res && res.msg) || '請確認伺服器已重啟')}</div>`;
+                    return;
+                }
+                const rows = res.rows || [];
+                const weekly = rows.find(r => /weekly/i.test(r.metric || r.raw)) || rows[0];
+                if (badge) badge.textContent = (weekly && weekly.remaining) ? weekly.remaining : '正常';
+                if (dr) {
+                    if (rows.length === 0) {
+                        dr.innerHTML = `<pre style="margin:0; font-size:12px; color:#cbd5e1; white-space:pre-wrap;">${escapeHtml(res.raw || '無資料')}</pre>`;
+                    } else {
+                        dr.innerHTML = `<div style="font-size:12px; font-weight:bold; color:#fbbf24; margin-bottom:6px;">帳號配額狀態 (agy.exe usage)</div>` +
+                            rows.map(r => {
+                                const resetLocal = r.resetAt ? new Date(r.resetAt).toLocaleString('zh-TW', { hour12: false }) : '';
+                                return `<div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; font-size:12px; padding:4px 0; border-bottom:1px solid #1e293b;">
+                                    <span style="color:#e2e8f0;">${escapeHtml(r.model)} · ${escapeHtml(r.metric)}</span>
+                                    <span style="color:${r.remaining === '0%' ? '#f87171' : '#4ade80'}; font-weight:bold;">剩餘 ${escapeHtml(r.remaining)}${resetLocal ? ` (重置: ${escapeHtml(resetLocal)})` : ''}</span>
+                                </div>`;
+                            }).join('');
+                    }
+                }
+            });
         };
 
         window.bindAgySocketEvents = function() {
@@ -3360,14 +3403,31 @@
                 if (sel) {
                     sel.innerHTML = res.conversations.map(c => {
                         const dt = c.mtime ? new Date(c.mtime).toLocaleString('zh-TW', { hour12: false }) : '';
-                        return `<option value="${escapeHtml(c.id)}">${escapeHtml(c.title)} (${escapeHtml(dt)})</option>`;
+                        const tag = c.source === 'cli' ? '[CLI可接續]' : '[IDE紀錄]';
+                        return `<option value="${escapeHtml(c.id)}" data-source="${escapeHtml(c.source || 'ide')}">${tag} ${escapeHtml(c.title)} (${escapeHtml(dt)})</option>`;
                     }).join('');
                     if (prevVal && res.conversations.some(c => c.id === prevVal)) sel.value = prevVal;
                     if (res.conversations.length > 0) {
-                        window.loadAgyMessages(sel.value);
+                        window.onAgyConvChanged(sel);
                     }
                 }
             });
+        };
+
+        window.onAgyConvChanged = function(sel) {
+            if (!sel) return;
+            const opt = sel.options[sel.selectedIndex];
+            const src = opt ? (opt.getAttribute('data-source') || 'ide') : 'ide';
+            const chk = document.getElementById('agy-resume-chk');
+            const hint = document.getElementById('agy-prompt-hint');
+            if (chk) chk.checked = (src === 'cli');
+            if (hint) {
+                hint.style.color = '#94a3b8';
+                hint.textContent = src === 'cli'
+                    ? '已選擇 CLI 對話：已自動勾選「接續 CLI 對話」，送出指令將接續此對話上下文。'
+                    : '已選擇 IDE 對話紀錄（供查看完整內容與行動）；送出指令時將透過 CLI 開新對話執行。';
+            }
+            window.loadAgyMessages(sel.value);
         };
 
         window.loadAgyMessages = function(convId) {
