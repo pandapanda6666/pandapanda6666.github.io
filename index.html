@@ -5740,6 +5740,43 @@ function escapeHtml(str) {
 }
 
 async function loadHeroData() {
+    function applyBannersList(list) {
+        bannersData = (list || []).map((b, idx) => ({
+            id: b.id || String(idx + 1),
+            enabled: b.enabled !== false,
+            scheduleMode: b.scheduleMode || 'none',
+            startTime: b.startTime || '',
+            endTime: b.endTime || '',
+            schedYear: b.schedYear || '',
+            schedMonth: b.schedMonth || '',
+            schedDay: b.schedDay || '',
+            schedWeekday: b.schedWeekday || '',
+            schedStartTime: b.schedStartTime || '',
+            schedEndTime: b.schedEndTime || '',
+            linkUrl: b.linkUrl || '',
+            title: b.title || '',
+            titles: (b.titles && typeof b.titles === 'object') ? b.titles : { 'zh-TW': b.title || '' },
+            images: (b.images && typeof b.images === 'object') ? b.images : { 'zh-TW': b.imageUrl || b.imageBase64 || '' },
+            imageUrl: b.imageUrl || '',
+            imageBase64: b.imageBase64 || null,
+            accessKeys: Array.isArray(b.accessKeys) ? b.accessKeys : []
+        }));
+        localStorage.setItem('cached_banners', JSON.stringify(bannersData));
+        renderHeroData(true);
+    }
+
+    async function loadStaticBannersFallback() {
+        try {
+            const res = await fetch('./banners/banners.json?t=' + Date.now());
+            if (res.ok) {
+                const data = await res.json();
+                if (data && Array.isArray(data.banners) && data.banners.length > 0) {
+                    applyBannersList(data.banners);
+                }
+            }
+        } catch(e) {}
+    }
+
     // 1. 優先從本地快取渲染，讓訪客或未登入瞬間看到橫幅
     if (bannersData.length === 0) {
         try {
@@ -5755,36 +5792,23 @@ async function loadHeroData() {
     }
 
     const sUrl = (window.authInfo && window.authInfo.server) ? window.authInfo.server : localStorage.getItem('sso_server');
-    if (!sUrl) return;
+    if (!sUrl) {
+        await loadStaticBannersFallback();
+        return;
+    }
 
     try {
         const res = await fetch(`${sUrl.replace(/\/$/, '')}/api/banners`, { headers: { 'ngrok-skip-browser-warning': '69420' } });
         if(res.ok) {
             const data = await res.json();
-            bannersData = (data.banners || []).map((b, idx) => ({
-                id: b.id || String(idx + 1),
-                enabled: b.enabled !== false,
-                scheduleMode: b.scheduleMode || 'none',
-                startTime: b.startTime || '',
-                endTime: b.endTime || '',
-                schedYear: b.schedYear || '',
-                schedMonth: b.schedMonth || '',
-                schedDay: b.schedDay || '',
-                schedWeekday: b.schedWeekday || '',
-                schedStartTime: b.schedStartTime || '',
-                schedEndTime: b.schedEndTime || '',
-                linkUrl: b.linkUrl || '',
-                title: b.title || '',
-                titles: (b.titles && typeof b.titles === 'object') ? b.titles : { 'zh-TW': b.title || '' },
-                images: (b.images && typeof b.images === 'object') ? b.images : { 'zh-TW': b.imageUrl || b.imageBase64 || '' },
-                imageUrl: b.imageUrl || '',
-                imageBase64: b.imageBase64 || null,
-                accessKeys: Array.isArray(b.accessKeys) ? b.accessKeys : []
-            }));
-            localStorage.setItem('cached_banners', JSON.stringify(bannersData));
-            renderHeroData(true);
+            applyBannersList(data.banners || []);
+        } else {
+            await loadStaticBannersFallback();
         }
-    } catch(e) { console.error('Failed to load banners', e); }
+    } catch(e) {
+        console.error('Failed to load banners from server, using static fallback', e);
+        await loadStaticBannersFallback();
+    }
 }
 
 function getFullImageUrl(url) {
