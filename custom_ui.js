@@ -9,31 +9,55 @@
 
     var OLD_HOST = 'pandapanda6666.github.io';
     var NEW_HOST = 'pandapandaai.vercel.app';
+    var STANDALONE_HOSTS = ['pandapandaai.vercel.app', 'pandapanda-shop.vercel.app', 'pandapanda-seeker.vercel.app', '1-in-10-trillion.vercel.app', 'think-for-animals.vercel.app'];
     var OLD_ORIGIN = 'https://' + OLD_HOST;
     var NEW_ORIGIN = 'https://' + NEW_HOST;
 
     var curHost = window.location.hostname;
     var isOld = (curHost === OLD_HOST);
-    var isNew = (curHost === NEW_HOST);
+    var isNew = STANDALONE_HOSTS.indexOf(curHost) !== -1;
     var isLocal = (curHost === 'localhost' || curHost === '127.0.0.1' || window.location.protocol === 'file:');
 
-    // 支援以 URL 參數指定偏好，如 ?stay=old, ?from=new, ?stay=1
+    function resolveNewTargetUrl(pathname, searchStr, hashStr) {
+        var decodedPath = pathname || '/';
+        try { decodedPath = decodeURIComponent(pathname || '/'); } catch(e) {}
+        var targetOrigin = NEW_ORIGIN;
+        var targetPath = pathname || '/';
+
+        if (decodedPath === '/shop' || decodedPath.indexOf('/shop/') === 0) {
+            targetOrigin = 'https://pandapanda-shop.vercel.app';
+            targetPath = pathname.replace(/^\/shop(?=\/|$)/, '') || '/';
+        } else if (decodedPath === '/Seeker' || decodedPath.indexOf('/Seeker/') === 0) {
+            targetOrigin = 'https://pandapanda-seeker.vercel.app';
+            targetPath = pathname.replace(/^\/Seeker(?=\/|$)/, '') || '/';
+        } else if (decodedPath === '/game/1 in 10 trillion' || decodedPath.indexOf('/game/1 in 10 trillion/') === 0) {
+            targetOrigin = 'https://1-in-10-trillion.vercel.app';
+            targetPath = decodedPath.replace(/^\/game\/1 in 10 trillion(?=\/|$)/, '') || '/';
+        } else if (decodedPath === '/think-for-animals' || decodedPath.indexOf('/think-for-animals/') === 0) {
+            targetOrigin = 'https://think-for-animals.vercel.app';
+            targetPath = pathname.replace(/^\/think-for-animals(?=\/|$)/, '') || '/';
+        }
+        if (targetPath.charAt(0) !== '/') targetPath = '/' + targetPath;
+        return targetOrigin + targetPath + (searchStr ? ('?' + searchStr) : '') + (hashStr || '');
+    }
+
+    // 支援以 URL 參數指定偏好，僅限單次分頁 sessionStorage，避免 localStorage 永久鎖死導致捷徑無法跳轉
     var searchParams = new URLSearchParams(window.location.search);
     if (searchParams.has('stay') || searchParams.has('legacy') || searchParams.get('from') === 'new') {
-        try {
-            sessionStorage.setItem('prefer_legacy_site', 'true');
-            localStorage.setItem('prefer_legacy_site', 'true');
-        } catch(e) {}
+        try { sessionStorage.setItem('prefer_legacy_site', 'true'); } catch(e) {}
     } else if (searchParams.get('prefer') === 'new' || searchParams.has('migrated')) {
         try {
             sessionStorage.removeItem('prefer_legacy_site');
             localStorage.removeItem('prefer_legacy_site');
         } catch(e) {}
+    } else {
+        // 清理過去舊版殘留的 localStorage.prefer_legacy_site，確保一般捷徑或連結都能正常跳轉至新網域
+        try { localStorage.removeItem('prefer_legacy_site'); } catch(e) {}
     }
 
     var preferLegacy = false;
     try {
-        preferLegacy = (sessionStorage.getItem('prefer_legacy_site') === 'true' || localStorage.getItem('prefer_legacy_site') === 'true');
+        preferLegacy = (sessionStorage.getItem('prefer_legacy_site') === 'true');
     } catch(e) {}
 
     // 檢查是否從遷移而來（保留至記憶體供橫幅判定，隨後立即清理網址列）
@@ -73,7 +97,7 @@
         var targetSearch = new URLSearchParams(window.location.search);
         targetSearch.set('migrated', '1');
         var searchStr = targetSearch.toString();
-        var targetUrl = NEW_ORIGIN + window.location.pathname + (searchStr ? ('?' + searchStr) : '') + window.location.hash;
+        var targetUrl = resolveNewTargetUrl(window.location.pathname, searchStr, window.location.hash);
         window.location.replace(targetUrl);
         return; // 立即終止後續解析，防畫面閃爍
     }
