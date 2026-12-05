@@ -3901,12 +3901,22 @@ avatar: window.currentRegAvatarBase64 || ''
 
 
         window.returnToApp = function() {
-            const token = (currentUserData && currentUserData.token) || localStorage.getItem('panda_session_token');
+            const token = (currentUserData && currentUserData.token) || localStorage.getItem('panda_session_token') || '';
+            const user = (currentUserData && currentUserData.username) || localStorage.getItem('sso_user') || localStorage.getItem('panda_session_user') || '';
+            const nickname = (currentUserData && currentUserData.nickname) || localStorage.getItem('sso_nickname') || localStorage.getItem('panda_nickname') || user;
+            const avatar = (currentUserData && currentUserData.avatar) || localStorage.getItem('sso_avatar') || localStorage.getItem('panda_avatar') || '';
             const targetUrl = redirectUrl || '../index.html';
             if (socket && socket.connected) socket.emit('clientAction', { action: '操作', details: '點擊 進入系統 返回本站' });
             try {
                 const target = new URL(targetUrl, window.location.href);
                 if (token) target.searchParams.set('token', token);
+                if (user) {
+                    target.searchParams.set('auth', 'true');
+                    target.searchParams.set('user', user);
+                    if (nickname) target.searchParams.set('nickname', nickname);
+                    if (avatar && avatar.length < 1500) target.searchParams.set('avatar', avatar);
+                }
+                if (serverUrl) target.searchParams.set('server', serverUrl);
                 window.location.href = target.href;
             } catch(e) {
                 window.location.href = targetUrl;

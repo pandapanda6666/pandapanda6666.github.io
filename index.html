@@ -3993,7 +3993,11 @@
 
         (function initAuth() {
             const urlParams = new URLSearchParams(window.location.search);
-            const isAuthQuery = urlParams.get('auth') === 'true' || urlParams.get('user') || urlParams.get('nickname') || urlParams.get('avatar');
+            const urlToken = urlParams.get('token');
+            if (urlToken) {
+                localStorage.setItem('panda_session_token', urlToken);
+            }
+            const isAuthQuery = urlParams.get('auth') === 'true' || urlParams.get('user') || urlParams.get('nickname') || urlParams.get('avatar') || urlToken;
 
             if (isAuthQuery) {
                 window.authInfo.isAuth = true;
@@ -4046,8 +4050,28 @@
                     
                     window.socket.on('connect', () => {
                         console.log('連線至 SSO 伺服器成功');
-                        if (window.authInfo && window.authInfo.user) {
+                        const savedToken = localStorage.getItem('panda_session_token');
+                        if (savedToken && (!window.authInfo || !window.authInfo.user || window.authInfo.user === '使用者')) {
+                            window.socket.emit('tokenLogin', { token: savedToken });
+                        } else if (window.authInfo && window.authInfo.user) {
                             window.socket.emit('requestProfile', { username: window.authInfo.user });
+                        }
+                    });
+
+                    window.socket.on('loginResult', (res) => {
+                        if (res && res.success) {
+                            window.authInfo.isAuth = true;
+                            window.authInfo.user = res.username || window.authInfo.user;
+                            window.authInfo.nickname = res.nickname || window.authInfo.user;
+                            window.authInfo.avatar = res.avatar || window.authInfo.avatar || '';
+                            window.authInfo.isAdmin = !!res.isAdmin;
+                            localStorage.setItem('sso_auth', 'true');
+                            localStorage.setItem('sso_user', window.authInfo.user);
+                            localStorage.setItem('panda_session_user', window.authInfo.user);
+                            localStorage.setItem('sso_nickname', window.authInfo.nickname);
+                            if (window.authInfo.avatar) localStorage.setItem('sso_avatar', window.authInfo.avatar);
+                            localStorage.setItem('sso_isAdmin', res.isAdmin ? 'true' : 'false');
+                            renderAuthUI();
                         }
                     });
 
