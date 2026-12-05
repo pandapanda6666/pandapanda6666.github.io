@@ -3207,10 +3207,10 @@
                         </div>
                         <div style="flex-shrink:0; padding:12px 16px; background:#1e293b; border-top:1px solid #334155; display:flex; flex-direction:column; gap:6px;">
                             <div style="display:flex; gap:8px; min-width:0;">
-                                <input id="agy-prompt-input" type="text" onkeydown="if(event.key==='Enter'){event.preventDefault();submitAgyPromptQueue();}" placeholder="輸入提示詞送入伺服器待辦佇列..." style="flex:1; min-width:0; background:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; padding:8px 12px; font-size:13.5px;" />
-                                <button id="agy-prompt-submit-btn" onclick="submitAgyPromptQueue()" style="flex-shrink:0; background:#0284c7; color:#fff; border:none; border-radius:8px; padding:8px 16px; font-weight:bold; font-size:13px; cursor:pointer; white-space:nowrap;">送出</button>
+                                <input id="agy-prompt-input" type="text" onkeydown="if(event.key==='Enter'){event.preventDefault();submitAgyPromptQueue();}" placeholder="輸入指令直接交由本機 Antigravity (agy.exe) 執行..." style="flex:1; min-width:0; background:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; padding:8px 12px; font-size:13.5px;" />
+                                <button id="agy-prompt-submit-btn" onclick="submitAgyPromptQueue()" style="flex-shrink:0; background:#0284c7; color:#fff; border:none; border-radius:8px; padding:8px 16px; font-weight:bold; font-size:13px; cursor:pointer; white-space:nowrap;">送出執行</button>
                             </div>
-                            <div id="agy-prompt-hint" style="font-size:11.5px; color:#94a3b8; line-height:1.4;">註：本機未安裝官方 agy CLI，無法直接從網頁注入正在開啟的 IDE 視窗；送出後會暫存至伺服器待辦佇列 (agy-prompt-queue) 並推播通知。</div>
+                            <div id="agy-prompt-hint" style="font-size:11.5px; color:#94a3b8; line-height:1.4;">已連接本機官方 agy CLI (agy.exe)，送出後將直接執行並即時回傳結果與推播通知。</div>
                         </div>
                     </div>`;
                 document.body.appendChild(modal);
@@ -3289,13 +3289,31 @@
                 if (btn) { btn.disabled = false; btn.textContent = '送出'; }
                 if (ok) {
                     if (inp) inp.value = '';
-                    if (hint) { hint.style.color = '#4ade80'; hint.textContent = '已成功送入伺服器待辦佇列 (agy-prompt-queue)！'; }
+                    if (hint) { hint.style.color = '#38bdf8'; hint.textContent = '已送交本機 agy.exe 執行中，完成後將即時回覆並推播通知...'; }
                     if (box) {
                         const div = document.createElement('div');
                         div.style.cssText = 'max-width:88%; min-width:0; box-sizing:border-box; padding:10px 14px; border-radius:10px; align-self:flex-end; background:#0369a1; border:1px solid #38bdf8; text-align:left;';
-                        div.innerHTML = `<div style="font-size:11px; color:#bae6fd; margin-bottom:4px;">已送入待辦佇列</div><div style="font-size:13px; color:#f8fafc; white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere;">${escapeHtml(text)}</div>`;
+                        div.innerHTML = `<div style="font-size:11px; color:#bae6fd; margin-bottom:4px;">已送出執行 (agy.exe)</div><div style="font-size:13px; color:#f8fafc; white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere;">${escapeHtml(text)}</div>`;
                         box.appendChild(div);
                         box.scrollTop = box.scrollHeight;
+                    }
+                    if (!window._agyReplyBound && window.socket) {
+                        window._agyReplyBound = true;
+                        window.socket.on('agyReply', (data) => {
+                            const mbox = document.getElementById('agy-messages-box');
+                            const mhint = document.getElementById('agy-prompt-hint');
+                            if (mhint) {
+                                mhint.style.color = (data && data.code === 0) ? '#4ade80' : '#f87171';
+                                mhint.textContent = (data && data.code === 0) ? 'Antigravity (agy.exe) 執行完成！' : 'Antigravity (agy.exe) 執行結束（請查看回覆）';
+                            }
+                            if (mbox && data && data.reply) {
+                                const rdiv = document.createElement('div');
+                                rdiv.style.cssText = 'max-width:88%; min-width:0; box-sizing:border-box; padding:10px 14px; border-radius:10px; align-self:flex-start; background:#1e293b; border:1px solid #22c55e; text-align:left;';
+                                rdiv.innerHTML = `<div style="font-size:11px; color:#4ade80; margin-bottom:4px;">Antigravity 即時回覆</div><div style="font-size:13px; color:#f8fafc; white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere;">${escapeHtml(data.reply)}</div>`;
+                                mbox.appendChild(rdiv);
+                                mbox.scrollTop = mbox.scrollHeight;
+                            }
+                        });
                     }
                 } else {
                     if (hint) { hint.style.color = '#f87171'; hint.textContent = '送出失敗：' + (errMsg || '伺服器無回應'); }
