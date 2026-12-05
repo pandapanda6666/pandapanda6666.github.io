@@ -3087,6 +3087,99 @@
 
         const loginCenterUrl = './login-hub/';
 
+        window._adminNotifications = [];
+        window.fetchAdminNotifications = function() {
+            if (!window.socket || !window.socket.connected) return;
+            window.socket.emit('getAdminNotifications', (res) => {
+                if (res && res.success && Array.isArray(res.notifications)) {
+                    window._adminNotifications = res.notifications;
+                    window.renderAdminNotifications();
+                }
+            });
+        };
+        window.renderAdminNotifications = function() {
+            const listEl = document.getElementById('admin-notify-list');
+            const badgeEl = document.getElementById('admin-notify-badge');
+            const dBtn = document.getElementById('admin-desktop-notify-btn');
+            if (dBtn && 'Notification' in window) {
+                if (Notification.permission === 'granted') {
+                    dBtn.textContent = '桌面通知已啟用';
+                    dBtn.disabled = true;
+                    dBtn.style.opacity = '0.7';
+                }
+            }
+            const list = Array.isArray(window._adminNotifications) ? window._adminNotifications : [];
+            const unread = list.filter(n => !n.read).length;
+            if (badgeEl) {
+                badgeEl.style.display = unread > 0 ? 'inline-block' : 'none';
+                badgeEl.textContent = unread > 99 ? '99+' : String(unread);
+            }
+            if (!listEl) return;
+            if (list.length === 0) {
+                listEl.innerHTML = '<div style="padding:20px; text-align:center; color:#64748b; font-size:12.5px;">尚無通知紀錄</div>';
+                return;
+            }
+            listEl.innerHTML = list.map(n => {
+                const timeStr = n.time ? new Date(n.time).toLocaleString('zh-TW', { hour12: false }) : '';
+                const bg = n.read ? '#ffffff' : '#ecfdf5';
+                const dot = n.read ? '' : '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#16a34a;margin-right:6px;"></span>';
+                return `<div onclick="openAdminNotificationItem('${escapeHtml(n.id)}', '${escapeHtml(n.link || '')}')" style="padding:10px 14px; border-bottom:1px solid #e2e8f0; background:${bg}; cursor:pointer; text-align:left;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:#64748b; margin-bottom:3px;">
+                        <span style="font-weight:bold; color:#15803d;">${dot}[${escapeHtml(n.source || '系統')}]</span>
+                        <span>${escapeHtml(timeStr)}</span>
+                    </div>
+                    <div style="font-size:13px; font-weight:bold; color:#0f172a; margin-bottom:2px;">${escapeHtml(n.title || '')}</div>
+                    <div style="font-size:12px; color:#475569; word-break:break-word;">${escapeHtml(n.message || '')}</div>
+                </div>`;
+            }).join('');
+        };
+        window.toggleAdminNotifyPanel = function(e) {
+            if (e) e.stopPropagation();
+            const panel = document.getElementById('admin-notify-panel');
+            if (!panel) return;
+            const opening = panel.style.display !== 'block';
+            panel.style.display = opening ? 'block' : 'none';
+            if (opening) window.fetchAdminNotifications();
+        };
+        window.enableDesktopNotifications = function() {
+            if (!('Notification' in window)) {
+                alert('目前瀏覽器不支援桌面通知功能。');
+                return;
+            }
+            Notification.requestPermission().then(() => {
+                window.renderAdminNotifications();
+            });
+        };
+        window.openAdminNotificationItem = function(id, link) {
+            if (window.socket && window.socket.connected) {
+                window.socket.emit('markAdminNotificationsRead', { id }, (res) => {
+                    if (res && res.success) {
+                        window._adminNotifications = res.notifications || [];
+                        window.renderAdminNotifications();
+                    }
+                });
+            }
+            if (link) window.open(link, '_blank', 'noopener');
+        };
+        window.markAllAdminNotificationsRead = function() {
+            if (!window.socket || !window.socket.connected) return;
+            window.socket.emit('markAdminNotificationsRead', { all: true }, (res) => {
+                if (res && res.success) {
+                    window._adminNotifications = res.notifications || [];
+                    window.renderAdminNotifications();
+                }
+            });
+        };
+        window.clearAllAdminNotifications = function() {
+            if (!window.socket || !window.socket.connected) return;
+            window.socket.emit('clearAdminNotifications', (res) => {
+                if (res && res.success) {
+                    window._adminNotifications = [];
+                    window.renderAdminNotifications();
+                }
+            });
+        };
+
         function renderAuthUI() {
             const authContainer = document.getElementById('auth-container');
             if (!authContainer) return;
@@ -3120,9 +3213,28 @@
                 let adminHubDropdownHtml = '';
                 if (isAdmin) {
                     adminHubButtonHtml = `
-                        <button id="admin-hub-btn" onclick="openAdminHub()" title="開啟伺服器與網站管理" style="background: linear-gradient(135deg, #1b5e20, #2c5e32); color: #ffffff; border: 1.5px solid #81c784; padding: 5px 12px; border-radius: 20px; font-weight: bold; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(44,94,50,0.25);">
-                            <i class="fas fa-tools"></i> <span>${t.adminHub || '伺服器與網站管理'}</span>
-                        </button>
+                        <div style="position:relative; display:inline-flex; align-items:center; gap:8px;">
+                            <button id="admin-notify-btn" onclick="toggleAdminNotifyPanel(event)" title="管理員通知中心" style="position:relative; background:#ffffff; color:#1b5e20; border:1.5px solid #81c784; width:34px; height:34px; border-radius:50%; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; box-shadow:0 2px 6px rgba(44,94,50,0.18);">
+                                <i class="fas fa-bell"></i>
+                                <span id="admin-notify-badge" style="display:none; position:absolute; top:-4px; right:-4px; background:#dc2626; color:#ffffff; font-size:10px; font-weight:bold; min-width:17px; height:17px; line-height:17px; text-align:center; border-radius:999px; padding:0 4px;">0</span>
+                            </button>
+                            <div id="admin-notify-panel" onclick="event.stopPropagation()" style="display:none; position:absolute; top:calc(100% + 10px); right:0; width:340px; max-width:90vw; background:#ffffff; border-radius:12px; box-shadow:0 14px 36px rgba(0,0,0,0.22); border:1.5px solid #c8e6c9; z-index:100010; overflow:hidden;">
+                                <div style="padding:10px 14px; background:#1b5e20; color:#ffffff; display:flex; align-items:center; justify-content:space-between; font-size:13px; font-weight:bold;">
+                                    <span><i class="fas fa-bell"></i> 管理員通知中心</span>
+                                    <div style="display:flex; gap:6px;">
+                                        <button id="admin-desktop-notify-btn" onclick="enableDesktopNotifications()" style="background:rgba(255,255,255,0.18); color:#ffffff; border:1px solid rgba(255,255,255,0.4); border-radius:6px; padding:2px 7px; font-size:11px; cursor:pointer;">開啟桌面通知</button>
+                                        <button onclick="markAllAdminNotificationsRead()" style="background:rgba(255,255,255,0.18); color:#ffffff; border:1px solid rgba(255,255,255,0.4); border-radius:6px; padding:2px 7px; font-size:11px; cursor:pointer;">全部已讀</button>
+                                        <button onclick="clearAllAdminNotifications()" style="background:rgba(220,38,38,0.8); color:#ffffff; border:none; border-radius:6px; padding:2px 7px; font-size:11px; cursor:pointer;">清空</button>
+                                    </div>
+                                </div>
+                                <div id="admin-notify-list" style="max-height:360px; overflow-y:auto; background:#f8fafc;">
+                                    <div style="padding:20px; text-align:center; color:#64748b; font-size:12.5px;">尚無通知紀錄</div>
+                                </div>
+                            </div>
+                            <button id="admin-hub-btn" onclick="openAdminHub()" title="開啟伺服器與網站管理" style="background: linear-gradient(135deg, #1b5e20, #2c5e32); color: #ffffff; border: 1.5px solid #81c784; padding: 5px 12px; border-radius: 20px; font-weight: bold; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(44,94,50,0.25);">
+                                <i class="fas fa-tools"></i> <span>${t.adminHub || '伺服器與網站管理'}</span>
+                            </button>
+                        </div>
                     `;
                     adminHubDropdownHtml = `
                         <div id="btn-admin-hub-drop" onclick="openAdminHub(); document.getElementById('user-dropdown').style.display='none';" style="padding:12px 16px; cursor:pointer; font-size:14px; font-weight:bold; color:#1b5e20; border-bottom:1px solid #eee; display:flex; align-items:center; gap:8px;">
@@ -3167,7 +3279,12 @@
         document.addEventListener('click', () => {
             if (dropdown) dropdown.style.display = 'none';
             if (toggle) toggle.style.zIndex = '2003';
+            const np = document.getElementById('admin-notify-panel');
+            if (np) np.style.display = 'none';
         });
+        if (isAdmin && typeof window.renderAdminNotifications === 'function') {
+            window.renderAdminNotifications();
+        }
 
         const btnSettings = document.getElementById('btn-settings');
         if (btnSettings) {
@@ -4051,10 +4168,29 @@
                     window.socket.on('connect', () => {
                         console.log('連線至 SSO 伺服器成功');
                         const savedToken = localStorage.getItem('panda_session_token');
-                        if (savedToken && (!window.authInfo || !window.authInfo.user || window.authInfo.user === '使用者')) {
+                        if (savedToken) {
                             window.socket.emit('tokenLogin', { token: savedToken });
                         } else if (window.authInfo && window.authInfo.user) {
                             window.socket.emit('requestProfile', { username: window.authInfo.user });
+                        }
+                    });
+
+                    window.socket.on('adminNotification', (item) => {
+                        if (!window.authInfo || !window.authInfo.isAdmin) return;
+                        if (!Array.isArray(window._adminNotifications)) window._adminNotifications = [];
+                        window._adminNotifications.unshift(item);
+                        if (window._adminNotifications.length > 200) window._adminNotifications.length = 200;
+                        if (typeof window.renderAdminNotifications === 'function') window.renderAdminNotifications();
+                        if ('Notification' in window && Notification.permission === 'granted') {
+                            try {
+                                const n = new Notification(`[${item.source || '系統'}] ${item.title}`, {
+                                    body: item.message || '',
+                                    icon: './favicon-48x48.png'
+                                });
+                                if (item.link) {
+                                    n.onclick = () => { window.open(item.link, '_blank', 'noopener'); n.close(); };
+                                }
+                            } catch (e) {}
                         }
                     });
 
@@ -4072,6 +4208,9 @@
                             if (window.authInfo.avatar) localStorage.setItem('sso_avatar', window.authInfo.avatar);
                             localStorage.setItem('sso_isAdmin', res.isAdmin ? 'true' : 'false');
                             renderAuthUI();
+                            if (res.isAdmin && typeof window.fetchAdminNotifications === 'function') {
+                                window.fetchAdminNotifications();
+                            }
                         }
                     });
 
