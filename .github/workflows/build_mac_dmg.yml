@@ -19,14 +19,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build Universal Mach-O App Bundle with Sidebar Hider and Icon
+      - name: Build Universal Mach-O App Bundle with Key Remapper, Sidebar Hider and Icon
         run: |
           mkdir -p dmg_stage
           APP_PATH="dmg_stage/Google 遠端桌面.app"
           mkdir -p "$APP_PATH/Contents/MacOS"
           mkdir -p "$APP_PATH/Contents/Resources/extension"
 
-          # Create shared JS/CSS payload to hide native sidebar tab handle
+          # 1. JS/CSS payload: Hide native sidebar button + lock/prevent browser shortcuts + F11 fullscreen
           cat << 'EOF' > inject_payload.js
           (function() {
               if (window.__aiSidebarHiderInstalled) return;
@@ -132,6 +132,19 @@ jobs:
                   return results;
               }
 
+              function lockKeys() {
+                  if (navigator.keyboard && navigator.keyboard.lock) {
+                      try {
+                          navigator.keyboard.lock([
+                              'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight',
+                              'ControlLeft', 'ControlRight', 'Tab', 'Escape',
+                              'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12',
+                              'CapsLock'
+                          ]).catch(function() {});
+                      } catch (e) {}
+                  }
+              }
+
               function applyHide() {
                   if (!document.body) return;
                   var conn = isConnected();
@@ -154,8 +167,10 @@ jobs:
                           tabs[j].style.removeProperty('pointer-events');
                       }
                   }
+                  if (isMacFullscreen()) lockKeys();
               }
 
+              // Toggle sidebar visibility with Ctrl+Shift+0 / Ctrl+Shift+ArrowDown
               window.addEventListener('keydown', function(e) {
                   if (e.ctrlKey && e.shiftKey && (e.code === 'Numpad0' || e.code === 'Digit0' || e.code === 'ArrowDown')) {
                       e.preventDefault();
@@ -163,6 +178,33 @@ jobs:
                       var currentlyHidden = document.body && document.body.classList.contains('ai-in-fullscreen');
                       window.__aiForceHideSidebar = !currentlyHidden;
                       applyHide();
+                      return;
+                  }
+                  // F11: Toggle Chrome browser fullscreen
+                  if (e.code === 'F11' || e.key === 'F11' || e.keyCode === 122) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+                          var el = document.documentElement;
+                          var req = el.requestFullscreen || el.webkitRequestFullscreen;
+                          if (req) { try { req.call(el).then(lockKeys).catch(function(){}); } catch(err){} }
+                      } else {
+                          var ex = document.exitFullscreen || document.webkitExitFullscreen;
+                          if (ex) { try { ex.call(document); } catch(err){} }
+                      }
+                      return;
+                  }
+                  // Prevent browser-native shortcuts when connected so remote Windows gets them
+                  if (isConnected()) {
+                      if (e.ctrlKey && ['KeyW','KeyT','KeyN','KeyR','KeyP','KeyF','KeyS','KeyA'].indexOf(e.code) !== -1) {
+                          e.preventDefault();
+                      }
+                      if (e.metaKey && ['KeyR','KeyE','KeyD','KeyL','KeyW','KeyT','KeyN','KeyQ','KeyS'].indexOf(e.code) !== -1) {
+                          e.preventDefault();
+                      }
+                      if (e.code === 'F5') {
+                          e.preventDefault();
+                      }
                   }
               }, true);
 
@@ -211,16 +253,17 @@ jobs:
           p1 = json.dumps({"id": 1, "method": "Page.enable"})
           p2 = json.dumps({"id": 2, "method": "Page.addScriptToEvaluateOnNewDocument", "params": {"source": js}})
           p3 = json.dumps({"id": 3, "method": "Runtime.evaluate", "params": {"expression": js}})
-          def c_str(s):
-              return json.dumps(s)
           with open("cdp_payload.h", "w", encoding="utf-8") as out:
-              out.write(f"static const char *CDP_MSG_1 = {c_str(p1)};\n")
-              out.write(f"static const char *CDP_MSG_2 = {c_str(p2)};\n")
-              out.write(f"static const char *CDP_MSG_3 = {c_str(p3)};\n")
+              out.write(f"static const char *CDP_MSG_1 = {json.dumps(p1)};\n")
+              out.write(f"static const char *CDP_MSG_2 = {json.dumps(p2)};\n")
+              out.write(f"static const char *CDP_MSG_3 = {json.dumps(p3)};\n")
           '
 
-          # Compile native Universal Binary (Apple Silicon arm64 + Intel x86_64) Mach-O launcher + CDP injector
-          cat << 'EOF' > launcher.c
+          # 2. Native Objective-C++ Universal Binary: Launcher + CDP Injector + OS-level CGEventTap Key Remapper
+          cat << 'EOF' > launcher.mm
+          #import <Cocoa/Cocoa.h>
+          #import <ApplicationServices/ApplicationServices.h>
+          #import <IOKit/hidsystem/IOLLEvent.h>
           #include <stdio.h>
           #include <stdlib.h>
           #include <string.h>
@@ -231,9 +274,14 @@ jobs:
           #include <netinet/in.h>
           #include <arpa/inet.h>
           #include <mach-o/dyld.h>
+          #include <Carbon/Carbon.h>
           #include "cdp_payload.h"
 
           #define CDP_PORT 19229
+
+          static CFMachPortRef g_eventTap = NULL;
+          static NSString *g_browserAppName = nil;
+          static BOOL g_leftShiftOnlyPending = NO;
 
           static int dir_exists(const char *path) {
               struct stat st;
@@ -355,56 +403,252 @@ jobs:
               return injected;
           }
 
-          int main(void) {
-              char exe_path[PATH_MAX];
-              uint32_t size = sizeof(exe_path);
-              char ext_dir[PATH_MAX] = "";
-              if (_NSGetExecutablePath(exe_path, &size) == 0) {
-                  char *last_slash = strrchr(exe_path, '/');
-                  if (last_slash) {
-                      *last_slash = '\0';
-                      snprintf(ext_dir, sizeof(ext_dir), "%s/../Resources/extension", exe_path);
+          static BOOL is_our_remote_window_active(void) {
+              @autoreleasepool {
+                  NSRunningApplication *front = [[NSWorkspace sharedWorkspace] frontmostApplication];
+                  if (!front) return NO;
+                  NSString *name = front.localizedName;
+                  if (!name || !g_browserAppName) return NO;
+                  if (![name containsString:g_browserAppName] && ![g_browserAppName containsString:name]) {
+                      return NO;
+                  }
+                  // Verify front window belongs to Chrome Remote Desktop
+                  CFArrayRef winList = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+                  if (!winList) return NO;
+                  BOOL matched = NO;
+                  pid_t fpid = front.processIdentifier;
+                  CFIndex count = CFArrayGetCount(winList);
+                  for (CFIndex i = 0; i < count; i++) {
+                      NSDictionary *win = (__bridge NSDictionary *)CFArrayGetValueAtIndex(winList, i);
+                      NSNumber *wpid = win[(id)kCGWindowOwnerPID];
+                      if (wpid && wpid.intValue == fpid) {
+                          NSString *title = win[(id)kCGWindowName];
+                          if (title && ([title containsString:@"Chrome Remote Desktop"] || [title containsString:@"Google 遠端桌面"] || [title containsString:@"remotedesktop.google.com"])) {
+                              matched = YES;
+                              break;
+                          }
+                      }
+                  }
+                  CFRelease(winList);
+                  return matched;
+              }
+          }
+
+          static BOOL is_browser_still_running(void) {
+              int fd = connect_local(CDP_PORT);
+              if (fd >= 0) {
+                  close(fd);
+                  return YES;
+              }
+              return NO;
+          }
+
+          static void send_virtual_key(CGKeyCode vk, CGEventFlags flags) {
+              CGEventRef down = CGEventCreateKeyboardEvent(NULL, vk, true);
+              CGEventRef up = CGEventCreateKeyboardEvent(NULL, vk, false);
+              if (down) {
+                  CGEventSetFlags(down, flags);
+                  CGEventPost(kCGSessionEventTap, down);
+                  CFRelease(down);
+              }
+              if (up) {
+                  CGEventSetFlags(up, flags);
+                  CGEventPost(kCGSessionEventTap, up);
+                  CFRelease(up);
+              }
+          }
+
+          static CGEventFlags remap_modifier_flags(CGEventFlags orig) {
+              CGEventFlags res = orig & ~(
+                  kCGEventFlagMaskCommand | kCGEventFlagMaskAlternate | kCGEventFlagMaskControl |
+                  kCGEventFlagMaskSecondaryFn |
+                  NX_DEVICELCMDKEYMASK | NX_DEVICERCMDKEYMASK |
+                  NX_DEVICELALTKEYMASK | NX_DEVICERALTKEYMASK |
+                  NX_DEVICELCTLKEYMASK | NX_DEVICERCTLKEYMASK
+              );
+
+              // Left Control -> Control
+              if (orig & NX_DEVICELCTLKEYMASK) {
+                  res |= kCGEventFlagMaskControl | NX_DEVICELCTLKEYMASK;
+              }
+              // Right Control -> Right Control
+              if (orig & NX_DEVICERCTLKEYMASK) {
+                  res |= kCGEventFlagMaskControl | NX_DEVICERCTLKEYMASK;
+              }
+              // Left Option -> Win key (Meta / Command in browser)
+              if (orig & NX_DEVICELALTKEYMASK) {
+                  res |= kCGEventFlagMaskCommand | NX_DEVICELCMDKEYMASK;
+              }
+              // Right Option -> Right Alt
+              if (orig & NX_DEVICERALTKEYMASK) {
+                  res |= kCGEventFlagMaskAlternate | NX_DEVICERALTKEYMASK;
+              }
+              // Left Command -> Alt
+              if (orig & NX_DEVICELCMDKEYMASK) {
+                  res |= kCGEventFlagMaskAlternate | NX_DEVICELALTKEYMASK;
+              }
+              // Right Command -> Fn
+              if (orig & NX_DEVICERCMDKEYMASK) {
+                  res |= kCGEventFlagMaskSecondaryFn;
+              }
+              return res;
+          }
+
+          static CGEventRef key_tap_callback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *refcon) {
+              if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+                  if (g_eventTap) CGEventTapEnable(g_eventTap, true);
+                  return event;
+              }
+
+              if (!is_our_remote_window_active()) {
+                  g_leftShiftOnlyPending = NO;
+                  return event;
+              }
+
+              CGEventFlags origFlags = CGEventGetFlags(event);
+
+              if (type == kCGEventFlagsChanged) {
+                  CGKeyCode kc = (CGKeyCode)CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode);
+
+                  // Left Shift single-tap detection -> toggle IME
+                  if (kc == kVK_Shift) {
+                      BOOL shiftDown = (origFlags & NX_DEVICELSHIFTKEYMASK) != 0;
+                      if (shiftDown) {
+                          g_leftShiftOnlyPending = YES;
+                      } else if (g_leftShiftOnlyPending) {
+                          g_leftShiftOnlyPending = NO;
+                          // Send Shift key tap to remote Windows (switches IME in Windows)
+                          send_virtual_key(kVK_Shift, 0);
+                      }
+                      return event;
+                  } else {
+                      g_leftShiftOnlyPending = NO;
+                  }
+
+                  // Caps Lock -> block macOS IME switch, keep pure Caps Lock
+                  if (kc == kVK_CapsLock) {
+                      CGEventSetFlags(event, remap_modifier_flags(origFlags));
+                      return event;
+                  }
+
+                  // Remap Left Command (0x37) <-> Left Option (0x3A), Right Command (0x36) -> Fn
+                  if (kc == kVK_Command) {
+                      CGEventSetIntegerValueField(event, kCGKeyboardEventKeycode, kVK_Option);
+                  } else if (kc == kVK_Option) {
+                      CGEventSetIntegerValueField(event, kCGKeyboardEventKeycode, kVK_Command);
+                  } else if (kc == kVK_RightCommand) {
+                      CGEventSetIntegerValueField(event, kCGKeyboardEventKeycode, kVK_Function);
+                  }
+
+                  CGEventSetFlags(event, remap_modifier_flags(origFlags));
+                  return event;
+              }
+
+              if (type == kCGEventKeyDown || type == kCGEventKeyUp) {
+                  g_leftShiftOnlyPending = NO;
+                  CGKeyCode kc = (CGKeyCode)CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode);
+                  CGEventFlags remapped = remap_modifier_flags(origFlags);
+
+                  // F11 -> Toggle Chrome browser fullscreen (Ctrl+Cmd+F)
+                  if (kc == kVK_F11) {
+                      if (type == kCGEventKeyDown) {
+                          send_virtual_key(kVK_ANSI_F, kCGEventFlagMaskControl | kCGEventFlagMaskCommand);
+                      }
+                      return NULL;
+                  }
+
+                  // Apply remapped modifier flags so macOS shortcuts (Cmd+Tab, Cmd+W, Opt+R/E/D/L, Ctrl+Arrows) are blocked
+                  CGEventSetFlags(event, remapped);
+                  return event;
+              }
+
+              return event;
+          }
+
+          int main(int argc, char *argv[]) {
+              @autoreleasepool {
+                  char exe_path[PATH_MAX];
+                  uint32_t size = sizeof(exe_path);
+                  char ext_dir[PATH_MAX] = "";
+                  if (_NSGetExecutablePath(exe_path, &size) == 0) {
+                      char *last_slash = strrchr(exe_path, '/');
+                      if (last_slash) {
+                          *last_slash = '\0';
+                          snprintf(ext_dir, sizeof(ext_dir), "%s/../Resources/extension", exe_path);
+                      }
+                  }
+
+                  const char *home = getenv("HOME");
+                  char profile_dir[PATH_MAX];
+                  snprintf(profile_dir, sizeof(profile_dir), "%s/Library/Application Support/GoogleRemoteDesktopProfile", home ? home : "/tmp");
+
+                  const char *browser = NULL;
+                  if (dir_exists("/Applications/Google Chrome.app")) browser = "Google Chrome";
+                  else if (dir_exists("/Applications/Microsoft Edge.app")) browser = "Microsoft Edge";
+                  else if (dir_exists("/Applications/Brave Browser.app")) browser = "Brave Browser";
+                  else if (dir_exists("/Applications/Chromium.app")) browser = "Chromium";
+
+                  if (!browser) {
+                      return system("open \"https://remotedesktop.google.com/access\"");
+                  }
+                  g_browserAppName = [NSString stringWithUTF8String:browser];
+
+                  char cmd[PATH_MAX * 3];
+                  snprintf(cmd, sizeof(cmd),
+                      "open -na \"%s\" --args "
+                      "--app=\"https://remotedesktop.google.com/access\" "
+                      "--user-data-dir=\"%s\" "
+                      "--remote-debugging-port=%d "
+                      "--load-extension=\"%s\" "
+                      "--no-first-run --no-default-browser-check",
+                      browser, profile_dir, CDP_PORT, ext_dir);
+                  system(cmd);
+
+                  // Wait & inject sidebar hider script via CDP
+                  for (int i = 0; i < 40; i++) {
+                      usleep(300000);
+                      if (try_inject_all_pages() > 0) break;
+                  }
+
+                  // Request Accessibility permission if needed for OS-level key interception
+                  NSDictionary *opts = @{(__bridge id)kAXTrustedCheckOptionPrompt: @YES};
+                  BOOL trusted = AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts);
+
+                  if (trusted) {
+                      CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp) | CGEventMaskBit(kCGEventFlagsChanged);
+                      g_eventTap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask, key_tap_callback, NULL);
+                      if (g_eventTap) {
+                          CFRunLoopSourceRef src = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, g_eventTap, 0);
+                          CFRunLoopAddSource(CFRunLoopGetCurrent(), src, kCFRunLoopCommonModes);
+                          CGEventTapEnable(g_eventTap, true);
+                          CFRelease(src);
+
+                          // Monitor browser exit so this helper terminates cleanly
+                          [NSTimer scheduledTimerWithTimeInterval:3.0 repeats:YES block:^(NSTimer *t) {
+                              static int missCount = 0;
+                              if (!is_browser_still_running()) {
+                                  missCount++;
+                                  if (missCount >= 2) {
+                                      CFRunLoopStop(CFRunLoopGetCurrent());
+                                  }
+                              } else {
+                                  missCount = 0;
+                                  try_inject_all_pages();
+                              }
+                          }];
+                          CFRunLoopRun();
+                      }
                   }
               }
-
-              const char *home = getenv("HOME");
-              char profile_dir[PATH_MAX];
-              snprintf(profile_dir, sizeof(profile_dir), "%s/Library/Application Support/GoogleRemoteDesktopProfile", home ? home : "/tmp");
-
-              const char *browser = NULL;
-              if (dir_exists("/Applications/Google Chrome.app")) browser = "Google Chrome";
-              else if (dir_exists("/Applications/Microsoft Edge.app")) browser = "Microsoft Edge";
-              else if (dir_exists("/Applications/Brave Browser.app")) browser = "Brave Browser";
-              else if (dir_exists("/Applications/Chromium.app")) browser = "Chromium";
-
-              if (!browser) {
-                  return system("open \"https://remotedesktop.google.com/access\"");
-              }
-
-              char cmd[PATH_MAX * 3];
-              snprintf(cmd, sizeof(cmd),
-                  "open -na \"%s\" --args "
-                  "--app=\"https://remotedesktop.google.com/access\" "
-                  "--user-data-dir=\"%s\" "
-                  "--remote-debugging-port=%d "
-                  "--load-extension=\"%s\" "
-                  "--no-first-run --no-default-browser-check",
-                  browser, profile_dir, CDP_PORT, ext_dir);
-              int rc = system(cmd);
-
-              for (int i = 0; i < 40; i++) {
-                  usleep(300000);
-                  if (try_inject_all_pages() > 0) {
-                      break;
-                  }
-              }
-              return rc;
+              return 0;
           }
           EOF
-          clang -O2 -Wall -arch arm64 -arch x86_64 launcher.c -o "$APP_PATH/Contents/MacOS/GoogleRemoteDesktop"
+          clang++ -O2 -Wall -fobjc-arc -arch arm64 -arch x86_64 launcher.mm \
+            -framework Cocoa -framework ApplicationServices -framework Carbon \
+            -o "$APP_PATH/Contents/MacOS/GoogleRemoteDesktop"
           chmod +x "$APP_PATH/Contents/MacOS/GoogleRemoteDesktop"
 
-          # Write Info.plist (v1.50)
+          # 3. Info.plist (v1.50, LSUIElement=true so no duplicate Dock icon for helper)
           cat << 'EOF' > "$APP_PATH/Contents/Info.plist"
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -428,13 +672,15 @@ jobs:
               <string>1.50</string>
               <key>LSMinimumSystemVersion</key>
               <string>11.0</string>
+              <key>LSUIElement</key>
+              <true/>
               <key>NSHighResolutionCapable</key>
               <true/>
           </dict>
           </plist>
           EOF
 
-          # Generate high-res multi-size Retina .icns
+          # 4. High-res multi-size Retina .icns
           if [ -f "ChromeRemoteDesktop/file/mac_icon.png" ]; then
             mkdir -p MyIcon.iconset
             SRC="ChromeRemoteDesktop/file/mac_icon.png"
@@ -454,7 +700,7 @@ jobs:
           # Ad-hoc code sign the bundle
           codesign --force --deep --sign - "$APP_PATH"
 
-          # Update macOS zip with signed Universal Binary as well
+          # Update macOS zip with signed Universal Binary
           (cd dmg_stage && zip -r -y "../ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.zip" "Google 遠端桌面.app")
 
           # Add /Applications drag-and-drop shortcut for DMG
@@ -477,7 +723,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.dmg ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.zip
           if ! git diff --staged --quiet; then
-            git commit -m "chore: build macOS v1.50 Universal DMG and ZIP with sidebar hider [skip ci]"
+            git commit -m "chore: build macOS v1.50 Universal DMG with CGEventTap key remapper [skip ci]"
             git push
           else
             echo "No changes to commit."
