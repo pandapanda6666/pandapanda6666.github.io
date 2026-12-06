@@ -1,0 +1,133 @@
+name: Build macOS DMG
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.zip'
+      - 'ChromeRemoteDesktop/file/mac_icon.png'
+      - '.github/workflows/build_mac_dmg.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-dmg:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Universal Mach-O App Bundle and Icon
+        run: |
+          mkdir -p dmg_stage
+          APP_PATH="dmg_stage/Google 遠端桌面.app"
+          mkdir -p "$APP_PATH/Contents/MacOS"
+          mkdir -p "$APP_PATH/Contents/Resources"
+
+          # Compile native Universal Binary (Apple Silicon arm64 + Intel x86_64) Mach-O launcher
+          cat << 'EOF' > launcher.c
+          #include <stdlib.h>
+          #include <sys/stat.h>
+
+          static int dir_exists(const char *path) {
+              struct stat st;
+              return (stat(path, &st) == 0 && S_ISDIR(st.st_mode));
+          }
+
+          int main(void) {
+              if (dir_exists("/Applications/Google Chrome.app")) {
+                  return system("open -na \"Google Chrome\" --args --app=\"https://remotedesktop.google.com/access\"");
+              } else if (dir_exists("/Applications/Microsoft Edge.app")) {
+                  return system("open -na \"Microsoft Edge\" --args --app=\"https://remotedesktop.google.com/access\"");
+              } else if (dir_exists("/Applications/Brave Browser.app")) {
+                  return system("open -na \"Brave Browser\" --args --app=\"https://remotedesktop.google.com/access\"");
+              } else if (dir_exists("/Applications/Chromium.app")) {
+                  return system("open -na \"Chromium\" --args --app=\"https://remotedesktop.google.com/access\"");
+              } else {
+                  return system("open \"https://remotedesktop.google.com/access\"");
+              }
+          }
+          EOF
+          clang -O2 -arch arm64 -arch x86_64 launcher.c -o "$APP_PATH/Contents/MacOS/GoogleRemoteDesktop"
+          chmod +x "$APP_PATH/Contents/MacOS/GoogleRemoteDesktop"
+
+          # Write Info.plist (v1.49)
+          cat << 'EOF' > "$APP_PATH/Contents/Info.plist"
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleExecutable</key>
+              <string>GoogleRemoteDesktop</string>
+              <key>CFBundleIconFile</key>
+              <string>applet</string>
+              <key>CFBundleIdentifier</key>
+              <string>com.pandapanda.googleremotedesktop</string>
+              <key>CFBundleName</key>
+              <string>Google 遠端桌面</string>
+              <key>CFBundleDisplayName</key>
+              <string>Google 遠端桌面</string>
+              <key>CFBundlePackageType</key>
+              <string>APPL</string>
+              <key>CFBundleShortVersionString</key>
+              <string>1.49</string>
+              <key>CFBundleVersion</key>
+              <string>1.49</string>
+              <key>LSMinimumSystemVersion</key>
+              <string>11.0</string>
+              <key>NSHighResolutionCapable</key>
+              <true/>
+          </dict>
+          </plist>
+          EOF
+
+          # Generate high-res multi-size Retina .icns
+          if [ -f "ChromeRemoteDesktop/file/mac_icon.png" ]; then
+            mkdir -p MyIcon.iconset
+            SRC="ChromeRemoteDesktop/file/mac_icon.png"
+            sips -z 16 16     "$SRC" --out MyIcon.iconset/icon_16x16.png
+            sips -z 32 32     "$SRC" --out MyIcon.iconset/icon_16x16@2x.png
+            sips -z 32 32     "$SRC" --out MyIcon.iconset/icon_32x32.png
+            sips -z 64 64     "$SRC" --out MyIcon.iconset/icon_32x32@2x.png
+            sips -z 128 128   "$SRC" --out MyIcon.iconset/icon_128x128.png
+            sips -z 256 256   "$SRC" --out MyIcon.iconset/icon_128x128@2x.png
+            sips -z 256 256   "$SRC" --out MyIcon.iconset/icon_256x256.png
+            sips -z 512 512   "$SRC" --out MyIcon.iconset/icon_256x256@2x.png
+            sips -z 512 512   "$SRC" --out MyIcon.iconset/icon_512x512.png
+            cp "$SRC"                     MyIcon.iconset/icon_512x512@2x.png
+            iconutil -c icns MyIcon.iconset -o "$APP_PATH/Contents/Resources/applet.icns"
+          fi
+
+          # Ad-hoc code sign the bundle
+          codesign --force --deep --sign - "$APP_PATH"
+
+          # Update macOS zip with signed Universal Binary as well
+          (cd dmg_stage && zip -r -y "../ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.zip" "Google 遠端桌面.app")
+
+          # Add /Applications drag-and-drop shortcut for DMG
+          ln -s /Applications dmg_stage/Applications
+
+      - name: Create Compressed UDZO DMG
+        run: |
+          rm -f ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.dmg
+          hdiutil create \
+            -volname "Google 遠端桌面 v1.49" \
+            -srcfolder dmg_stage \
+            -ov \
+            -format UDZO \
+            ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.dmg
+          ls -lh ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.dmg
+
+      - name: Commit and Push DMG
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.dmg ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.zip
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: build macOS v1.49 Universal DMG and ZIP [skip ci]"
+            git push
+          else
+            echo "No changes to commit."
+          fi
