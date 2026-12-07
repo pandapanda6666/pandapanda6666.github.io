@@ -1,0 +1,1485 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智慧教室管理工具 | PandaPanda的AI日常</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #f3f4f6;
+            user-select: none;
+        }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        #whiteboard-canvas { touch-action: none; cursor: crosshair; }
+        @keyframes pulse-scale {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+        }
+        .animate-draw { animation: pulse-scale 0.2s infinite; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col text-slate-800 bg-gradient-to-br from-slate-100 to-blue-50">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-white/80 backdrop-blur-md shadow-sm sticky top-0 z-30 border-b border-slate-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+            <div class="flex items-center space-x-3 cursor-pointer" onclick="switchTab('home')">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-md">
+                    <i class="fa-solid fa-chalkboard-user text-xl"></i>
+                </div>
+                <span class="font-bold text-lg sm:text-xl tracking-tight text-slate-800">智慧教室中控台</span>
+            </div>
+
+            <!-- 導覽切換按鈕 (桌面版) -->
+            <nav class="hidden md:flex space-x-2">
+                <button onclick="switchTab('home')" id="nav-home" class="nav-btn px-4 py-2 rounded-xl font-medium transition-all bg-indigo-50 text-indigo-700">
+                    <i class="fa-solid fa-house mr-2"></i>首頁
+                </button>
+                <button onclick="switchTab('lottery')" id="nav-lottery" class="nav-btn px-4 py-2 rounded-xl font-medium text-slate-600 hover:bg-slate-100 transition-all">
+                    <i class="fa-solid fa-dice mr-2"></i>幸運抽籤
+                </button>
+                <button onclick="switchTab('whiteboard')" id="nav-whiteboard" class="nav-btn px-4 py-2 rounded-xl font-medium text-slate-600 hover:bg-slate-100 transition-all">
+                    <i class="fa-solid fa-pen-to-square mr-2"></i>互動白板
+                </button>
+                <button onclick="switchTab('login')" id="nav-login" class="nav-btn px-4 py-2 rounded-xl font-medium text-slate-600 hover:bg-slate-100 transition-all">
+                    <i class="fa-brands fa-google mr-2"></i>登入中心
+                </button>
+            </nav>
+
+            <!-- 帳號雲端同步與系統設定 -->
+            <div class="flex items-center space-x-2">
+                <button onclick="openCloudAuthModal()" id="cloud-auth-btn" class="flex items-center space-x-2 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs sm:text-sm font-bold shadow-sm transition-all">
+                    <i id="cloud-auth-icon" class="fa-solid fa-cloud"></i>
+                    <span id="cloud-auth-label" class="max-w-[110px] truncate">登入 / 雲端同步</span>
+                </button>
+                <button onclick="openPasswordModal()" class="flex items-center space-x-2 px-3 sm:px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-medium shadow-sm transition-all active:scale-95 text-sm">
+                    <i class="fa-solid fa-gear"></i>
+                    <span class="hidden sm:inline">系統設定</span>
+                </button>
+            </div>
+        </div>
+        
+        <!-- 手機版底部/次級導覽列 -->
+        <div class="md:hidden flex justify-around border-t border-slate-200 bg-white py-2 px-1">
+            <button onclick="switchTab('home')" id="m-nav-home" class="m-nav-btn flex flex-col items-center p-1 text-indigo-600 text-xs font-medium">
+                <i class="fa-solid fa-house text-lg mb-1"></i>首頁
+            </button>
+            <button onclick="switchTab('lottery')" id="m-nav-lottery" class="m-nav-btn flex flex-col items-center p-1 text-slate-500 text-xs font-medium">
+                <i class="fa-solid fa-dice text-lg mb-1"></i>抽籤
+            </button>
+            <button onclick="switchTab('whiteboard')" id="m-nav-whiteboard" class="m-nav-btn flex flex-col items-center p-1 text-slate-500 text-xs font-medium">
+                <i class="fa-solid fa-pen-to-square text-lg mb-1"></i>白板
+            </button>
+            <button onclick="switchTab('login')" id="m-nav-login" class="m-nav-btn flex flex-col items-center p-1 text-slate-500 text-xs font-medium">
+                <i class="fa-brands fa-google text-lg mb-1"></i>登入
+            </button>
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 flex flex-col">
+
+        <!-- ==================== 1. 首頁區塊 ==================== -->
+        <section id="sec-home" class="tab-section flex-grow flex flex-col items-center justify-center space-y-8 animate-fade-in">
+            <div class="text-center space-y-1">
+                <div id="live-date" class="text-slate-500 font-medium text-lg">載入日期中...</div>
+                <div id="live-clock" class="text-5xl sm:text-6xl font-black text-slate-800 tracking-wider font-mono">00:00:00</div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-3 bg-white/80 backdrop-blur-sm px-5 py-2 rounded-full shadow-sm border border-slate-200/80 text-sm">
+                <span class="text-slate-500">全班應到：<strong id="home-total-students" class="text-slate-800 font-bold">30</strong> 人</span>
+                <span class="text-slate-300">|</span>
+                <span class="text-slate-500">今日缺席：<strong id="home-absent-count" class="text-rose-500 font-bold">0</strong> 人</span>
+                <span class="text-slate-300">|</span>
+                <span id="cloud-sync-status" class="text-xs font-semibold text-slate-500 flex items-center gap-1">
+                    <i class="fa-solid fa-hard-drive"></i> 本機儲存中（登入可同步雲端）
+                </span>
+            </div>
+
+            <div id="teachers-cards-container" class="w-full max-w-5xl grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+        </section>
+
+        <!-- ==================== 2. 抽籤工具區塊 ==================== -->
+        <section id="sec-lottery" class="tab-section hidden flex-grow flex flex-col space-y-6">
+            <div class="bg-white rounded-3xl shadow-lg border border-slate-100 p-6 sm:p-8">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-slate-100 pb-6 mb-6 gap-4">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800 flex items-center">
+                            <i class="fa-solid fa-dice text-indigo-600 mr-3"></i>課堂幸運抽籤
+                        </h2>
+                        <p class="text-slate-500 text-sm mt-1">已自動排除今日設定的缺席座號，抽籤結果公平公正。</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <label class="flex items-center space-x-2 text-sm font-medium text-slate-700 bg-slate-100 px-3 py-2 rounded-xl cursor-pointer">
+                            <input type="checkbox" id="no-repeat-checkbox" checked class="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4">
+                            <span>不重複抽取</span>
+                        </label>
+                        <button onclick="resetDrawnHistory()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium transition-colors">
+                            <i class="fa-solid fa-rotate-right mr-1"></i>重置已抽名單
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    <div class="lg:col-span-6 flex flex-col items-center justify-center bg-gradient-to-b from-indigo-50 to-slate-50 rounded-2xl p-8 border border-indigo-100">
+                        <div class="text-sm font-bold text-indigo-500 uppercase tracking-widest mb-2">幸運兒座號</div>
+                        
+                        <div id="lottery-display" class="w-44 h-44 sm:w-52 sm:h-52 rounded-full bg-white shadow-xl border-8 border-indigo-500 flex items-center justify-center my-4">
+                            <span id="lottery-number" class="text-6xl sm:text-7xl font-black text-slate-800">--</span>
+                        </div>
+
+                        <div id="lottery-status-text" class="text-slate-500 text-sm mb-6 h-5">準備就緒，點擊下方按鈕開始</div>
+
+                        <button id="btn-draw" onclick="startDraw()" class="w-full max-w-xs py-4 px-8 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xl shadow-lg hover:shadow-indigo-500/30 transition-all transform active:scale-95 flex items-center justify-center space-x-2">
+                            <i class="fa-solid fa-shuffle"></i>
+                            <span>開始抽籤</span>
+                        </button>
+                    </div>
+
+                    <div class="lg:col-span-6 flex flex-col justify-between space-y-4">
+                        <div>
+                            <div class="flex items-center justify-between mb-3">
+                                <h3 class="font-bold text-slate-700">班級座號狀態總覽 (點擊可快速切換缺席)</h3>
+                                <span class="text-xs text-slate-400">共 <span id="lottery-total-display">30</span> 人</span>
+                            </div>
+                            
+                            <div class="flex flex-wrap gap-3 text-xs mb-4">
+                                <span class="flex items-center"><span class="w-3 h-3 rounded-full bg-emerald-500 mr-1.5"></span>可抽取</span>
+                                <span class="flex items-center"><span class="w-3 h-3 rounded-full bg-rose-500 mr-1.5"></span>今日缺席</span>
+                                <span class="flex items-center"><span class="w-3 h-3 rounded-full bg-slate-300 mr-1.5"></span>已抽過</span>
+                            </div>
+
+                            <div id="seats-grid" class="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 gap-2 max-h-64 overflow-y-auto p-1"></div>
+                        </div>
+
+                        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                            <div class="text-xs font-bold text-slate-500 uppercase mb-2">本節課已抽中順序：</div>
+                            <div id="drawn-history-list" class="flex flex-wrap gap-2 min-h-[28px] items-center">
+                                <span class="text-xs text-slate-400">尚未抽取任何號碼</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 3. 白板工具區塊 ==================== -->
+        <section id="sec-whiteboard" class="tab-section hidden flex-grow flex flex-col">
+            <div class="bg-white rounded-3xl shadow-lg border border-slate-100 p-4 sm:p-6 flex-grow flex flex-col">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 mb-4">
+                    <div class="flex items-center space-x-2">
+                        <h2 class="text-lg font-bold text-slate-800 mr-2"><i class="fa-solid fa-pen-to-square text-indigo-600 mr-2"></i>白板</h2>
+                        <button onclick="setPenColor('#1e293b')" class="color-btn w-8 h-8 rounded-full bg-slate-800 ring-2 ring-offset-2 ring-slate-800 transition-transform" data-color="#1e293b" title="黑色"></button>
+                        <button onclick="setPenColor('#ef4444')" class="color-btn w-8 h-8 rounded-full bg-red-500 hover:scale-110 transition-transform" data-color="#ef4444" title="紅色"></button>
+                        <button onclick="setPenColor('#2563eb')" class="color-btn w-8 h-8 rounded-full bg-blue-600 hover:scale-110 transition-transform" data-color="#2563eb" title="藍色"></button>
+                        <button onclick="setPenColor('#16a34a')" class="color-btn w-8 h-8 rounded-full bg-green-600 hover:scale-110 transition-transform" data-color="#16a34a" title="綠色"></button>
+                        <button onclick="setPenColor('#f59e0b')" class="color-btn w-8 h-8 rounded-full bg-amber-500 hover:scale-110 transition-transform" data-color="#f59e0b" title="橘黃色"></button>
+                    </div>
+
+                    <div class="flex items-center space-x-2 sm:space-x-3">
+                        <div class="flex items-center bg-slate-100 rounded-xl p-1">
+                            <button onclick="setPenSize(3)" class="size-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-white shadow-sm text-slate-800" data-size="3">細</button>
+                            <button onclick="setPenSize(7)" class="size-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600" data-size="7">中</button>
+                            <button onclick="setPenSize(14)" class="size-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600" data-size="14">粗</button>
+                        </div>
+
+                        <button id="btn-eraser" onclick="toggleEraser()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium transition-colors flex items-center">
+                            <i class="fa-solid fa-eraser mr-1.5"></i><span>橡皮擦</span>
+                        </button>
+
+                        <button onclick="clearWhiteboard()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-sm font-medium transition-colors flex items-center">
+                            <i class="fa-solid fa-trash-can mr-1.5"></i><span>清空</span>
+                        </button>
+
+                        <button onclick="downloadWhiteboard()" class="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-600 text-sm font-medium transition-colors hidden sm:flex items-center">
+                            <i class="fa-solid fa-download mr-1.5"></i><span>儲存圖片</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="canvas-container" class="relative flex-grow w-full min-h-[400px] sm:min-h-[500px] bg-slate-50 rounded-2xl border-2 border-dashed border-slate-300 overflow-hidden">
+                    <canvas id="whiteboard-canvas" class="w-full h-full block bg-white"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 4. 登入中心區塊 ==================== -->
+        <section id="sec-login" class="tab-section hidden flex-grow flex flex-col items-center justify-center">
+            <div class="w-full max-w-4xl bg-white rounded-3xl shadow-lg border border-slate-100 p-6 sm:p-10">
+                <div class="text-center max-w-xl mx-auto mb-8">
+                    <div class="w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4 text-3xl shadow-sm">
+                        <i class="fa-brands fa-google"></i>
+                    </div>
+                    <h2 class="text-2xl sm:text-3xl font-bold text-slate-800">Google 帳號快速登入中心</h2>
+                    <p class="text-slate-500 mt-2 text-sm sm:text-base">專為公用電腦與教室大屏設計，一鍵跳轉至對應的 Google 登入流程，並自動帶入網域設定。</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="flex flex-col justify-between p-6 rounded-2xl border-2 border-slate-100 hover:border-blue-500 bg-slate-50/50 hover:bg-blue-50/30 transition-all group">
+                        <div>
+                            <div class="w-12 h-12 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center text-xl mb-4 group-hover:scale-110 transition-transform">
+                                <i class="fa-solid fa-user"></i>
+                            </div>
+                            <h3 class="text-xl font-bold text-slate-800 mb-2">1. 登入個人帳號</h3>
+                            <p class="text-sm text-slate-500 mb-4">自動導向 Google 登入頁面，跳過選擇現有帳號介面，並自動帶入 <code class="bg-slate-200 px-1.5 py-0.5 rounded text-slate-700 font-mono">@gmail.com</code> 後綴。</p>
+                        </div>
+                        <button onclick="handleGoogleLogin('personal')" class="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-md transition-all active:scale-95 flex items-center justify-center space-x-2">
+                            <span>開啟個人登入</span>
+                            <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+                        </button>
+                    </div>
+
+                    <div class="flex flex-col justify-between p-6 rounded-2xl border-2 border-slate-100 hover:border-emerald-500 bg-slate-50/50 hover:bg-emerald-50/30 transition-all group">
+                        <div>
+                            <div class="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-xl mb-4 group-hover:scale-110 transition-transform">
+                                <i class="fa-solid fa-school"></i>
+                            </div>
+                            <h3 class="text-xl font-bold text-slate-800 mb-2">2. 登入學校帳號</h3>
+                            <p class="text-sm text-slate-500 mb-4">跳過現有帳號選擇，開啟新登入介面並自動填入：<br><code id="display-school-domain" class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-mono text-xs mt-1 inline-block">@school.edu.tw</code></p>
+                        </div>
+                        <button onclick="handleGoogleLogin('school')" class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md transition-all active:scale-95 flex items-center justify-center space-x-2">
+                            <span>開啟學校登入</span>
+                            <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+                        </button>
+                    </div>
+
+                    <div class="flex flex-col justify-between p-6 rounded-2xl border-2 border-slate-100 hover:border-amber-500 bg-slate-50/50 hover:bg-amber-50/30 transition-all group">
+                        <div>
+                            <div class="w-12 h-12 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center text-xl mb-4 group-hover:scale-110 transition-transform">
+                                <i class="fa-solid fa-users-viewfinder"></i>
+                            </div>
+                            <h3 class="text-xl font-bold text-slate-800 mb-2">3. 選擇現有帳號</h3>
+                            <p class="text-sm text-slate-500 mb-4">自動導向 Google 登入頁面，並強制進入「選擇帳戶」的清單介面（即使目前瀏覽器尚未登入任何帳號）。</p>
+                        </div>
+                        <button onclick="handleGoogleLogin('chooser')" class="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold shadow-md transition-all active:scale-95 flex items-center justify-center space-x-2">
+                            <span>開啟帳號清單</span>
+                            <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 頁尾版權宣告 -->
+    <footer class="bg-white/60 border-t border-slate-200/80 py-4 px-4 text-center text-xs sm:text-sm text-slate-500 mt-auto">
+        <p id="footer-copyright-text" class="font-medium"></p>
+        <p class="text-xs text-slate-400 mt-1">Copyright &copy; 2026 PandaPanda的AI日常 · 智慧教室管理工具 版權所有 | 保留所有權利</p>
+    </footer>
+
+    <!-- ==================== 彈跳視窗：雲端帳號登入中心 (Panda SSO + 獨立帳號系統) ==================== -->
+    <div id="modal-cloud-auth" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-5">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+                <h3 class="text-xl font-bold text-slate-800 flex items-center">
+                    <i class="fa-solid fa-cloud text-emerald-600 mr-2"></i>雲端帳號同步中心
+                </h3>
+                <button onclick="closeModal('modal-cloud-auth')" class="text-slate-400 hover:text-slate-600 p-1">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+
+            <!-- 已登入狀態顯示區 -->
+            <div id="cloud-logged-in-panel" class="hidden space-y-4">
+                <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+                    <div>
+                        <div class="text-xs font-bold text-emerald-600 uppercase" id="cloud-account-type-badge">Panda 帳號</div>
+                        <div class="text-lg font-extrabold text-slate-800" id="cloud-account-name">--</div>
+                    </div>
+                    <i class="fa-solid fa-circle-check text-2xl text-emerald-500"></i>
+                </div>
+                <p class="text-xs text-slate-500">所有老師名單、按鈕、座號人數、缺席紀錄、系統密碼與版權文字已自動同步至雲端。</p>
+                <div class="flex gap-2">
+                    <button type="button" onclick="syncConfigFromCloud(true)" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">立即從雲端同步</button>
+                    <button type="button" onclick="logoutCloudAccount()" class="flex-1 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-sm font-bold border border-rose-200">登出目前帳號</button>
+                </div>
+            </div>
+
+            <!-- 未登入操作區 -->
+            <div id="cloud-login-panel" class="space-y-4">
+                <!-- 1. Panda 帳號統一登入 -->
+                <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+                    <div class="font-bold text-sm text-emerald-800 flex items-center">
+                        <i class="fa-solid fa-id-badge mr-2"></i>方式一：Panda 帳號統一登入 (SSO)
+                    </div>
+                    <p class="text-xs text-slate-600">使用你的 PandaPanda 帳號登入，將設定儲存至專屬 Panda 雲端空間。</p>
+                    <button type="button" onclick="redirectToPandaSSO()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition-all">
+                        前往 Panda 登入中心登入
+                    </button>
+                </div>
+
+                <!-- 2. 獨立帳號密碼系統 -->
+                <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                    <div class="font-bold text-sm text-slate-800 flex items-center">
+                        <i class="fa-solid fa-key mr-2 text-indigo-600"></i>方式二：獨立教室帳號密碼系統
+                    </div>
+                    <p class="text-xs text-slate-500">不需 Panda 帳號，可直接使用分開的教室獨立帳號登入並同步雲端。</p>
+                    <form onsubmit="submitLocalAccountAuth(event, 'login')" class="space-y-2.5">
+                        <input type="text" id="local-auth-user" placeholder="輸入獨立帳號名稱" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-indigo-500 bg-white">
+                        <input type="password" id="local-auth-pass" placeholder="輸入密碼" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-indigo-500 bg-white">
+                        <div class="flex gap-2 pt-1">
+                            <button type="submit" class="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">登入獨立帳號</button>
+                            <button type="button" onclick="submitLocalAccountAuth(event, 'register')" class="flex-1 py-2 rounded-xl bg-white hover:bg-slate-100 text-indigo-600 border border-indigo-200 text-sm font-bold">註冊新獨立帳號</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈跳視窗 1：管理員密碼驗證 ==================== -->
+    <div id="modal-password" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl transform transition-all">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-bold text-slate-800 flex items-center">
+                    <i class="fa-solid fa-lock text-amber-500 mr-2"></i>管理員驗證
+                </h3>
+                <button onclick="closeModal('modal-password')" class="text-slate-400 hover:text-slate-600 p-1">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <p class="text-sm text-slate-500 mb-4">請輸入管理員密碼以進入系統設定介面。<br><span class="text-xs text-slate-400">(預設密碼為：1234)</span></p>
+            
+            <form onsubmit="verifyAdminPassword(event)" class="space-y-4">
+                <div>
+                    <input type="password" id="input-admin-pwd" placeholder="請輸入密碼..." class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-lg tracking-widest" required>
+                    <p id="pwd-error-msg" class="text-rose-500 text-xs mt-1.5 hidden"><i class="fa-solid fa-circle-exclamation mr-1"></i>密碼錯誤，請重新輸入！</p>
+                </div>
+                <div class="flex justify-end space-x-3 pt-2">
+                    <button type="button" onclick="closeModal('modal-password')" class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium">取消</button>
+                    <button type="submit" class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-md">確認進入</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== 彈跳視窗 2：系統設定中心 ==================== -->
+    <div id="modal-settings" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-6 py-4 bg-slate-800 text-white flex justify-between items-center">
+                <h3 class="text-xl font-bold flex items-center">
+                    <i class="fa-solid fa-sliders mr-2.5 text-indigo-400"></i>教室系統參數設定
+                </h3>
+                <button onclick="closeModal('modal-settings')" class="text-slate-300 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-6 flex-grow">
+                <div class="bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                        <div>
+                            <label class="block text-base font-bold text-slate-800">教師名單與專屬按鈕設定</label>
+                            <p class="text-xs text-slate-500">可設定多位老師的姓名、科目、性別、主題顏色，以及顯示在該老師卡片內的專屬按鈕。</p>
+                        </div>
+                        <button type="button" onclick="addTeacherSettingCard()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-colors flex items-center">
+                            <i class="fa-solid fa-user-plus mr-1.5"></i>新增老師
+                        </button>
+                    </div>
+                    
+                    <div id="settings-teachers-list" class="space-y-4"></div>
+                    <p class="text-xs text-slate-400">* 按鈕指令說明：輸入網頁連結 (如 <code class="bg-slate-200 px-1 rounded">https://...</code>)，或輸入內建指令：<code class="bg-slate-200 px-1 rounded">lottery</code> (抽籤)、<code class="bg-slate-200 px-1 rounded">whiteboard</code> (白板)、<code class="bg-slate-200 px-1 rounded">login</code> (登入中心)。</p>
+                </div>
+
+                <div class="bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                        <div>
+                            <label class="block text-sm font-bold text-slate-700 mb-1">【全班人數】(座號上限)</label>
+                            <input type="number" id="set-total-students" min="1" max="100" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none bg-white" placeholder="例如：30">
+                        </div>
+                        <div class="flex justify-start sm:justify-end">
+                            <button type="button" onclick="clearAllAbsentInSettings()" class="px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-xs text-indigo-600 font-bold transition-colors">
+                                <i class="fa-solid fa-check-double mr-1"></i>全部設為出席
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1">設定今天【誰缺席】(點擊座號切換)</label>
+                        <p class="text-xs text-slate-500 mb-2">標記為紅色的座號在抽籤時將會自動跳過。</p>
+                        <div id="settings-absent-grid" class="grid grid-cols-6 sm:grid-cols-10 gap-1.5 max-h-40 overflow-y-auto p-2 bg-white rounded-xl border border-slate-200"></div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200">
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1">【學校帳戶@和@後內容】</label>
+                        <input type="text" id="set-school-domain" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none font-mono text-sm bg-white" placeholder="例如：@school.edu.tw">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1">變更【管理員密碼】</label>
+                        <input type="text" id="set-admin-password" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none font-mono text-sm bg-white" placeholder="輸入新密碼">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-sm font-bold text-slate-700 mb-1">頁尾【版權宣告】文字</label>
+                        <input type="text" id="set-copyright-text" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none text-sm bg-white" placeholder="例如：Copyright © 2026 智慧教室管理工具 版權所有">
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-4 bg-slate-100 border-t border-slate-200 flex justify-between items-center">
+                <button type="button" onclick="resetToDefaultSettings()" class="text-xs text-rose-600 hover:underline font-medium">恢復原廠預設值</button>
+                <div class="space-x-3">
+                    <button type="button" onclick="closeModal('modal-settings')" class="px-5 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium">取消</button>
+                    <button type="button" onclick="saveSettings()" class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-md">儲存所有設定</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 底部訊息提示框 (Toast) -->
+    <div id="toast-notification" class="fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-slate-800 text-white px-5 py-3.5 rounded-2xl shadow-xl flex items-center space-x-3 max-w-sm">
+        <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400 text-lg"></i>
+        <span id="toast-message" class="text-sm font-medium">訊息提示</span>
+    </div>
+
+    <!-- JavaScript 邏輯區 -->
+    <script>
+        // ==================== 1. 狀態與預設資料管理 ====================
+        const DEFAULT_CONFIG = {
+            teachers: [
+                {
+                    id: "t_1",
+                    name: "王大明",
+                    subject: "導師 / 國語文",
+                    gender: "male",
+                    color: "indigo",
+                    buttons: [
+                        { label: "課堂抽籤", action: "lottery" },
+                        { label: "互動白板", action: "whiteboard" },
+                        { label: "帳號登入中心", action: "login" }
+                    ]
+                },
+                {
+                    id: "t_2",
+                    name: "林美玲",
+                    subject: "英語科",
+                    gender: "female",
+                    color: "rose",
+                    buttons: [
+                        { label: "Google Classroom", action: "https://classroom.google.com" },
+                        { label: "單字白板", action: "whiteboard" }
+                    ]
+                }
+            ],
+            totalStudents: 30,
+            absentStudents: [],
+            schoolDomain: "@school.edu.tw",
+            adminPassword: "1234",
+            copyrightText: "Copyright © 2026 PandaPanda的AI日常 · 智慧教室管理工具 | 專為教學現場打造 版權所有"
+        };
+
+        const TEACHER_THEMES = {
+            indigo: { gradient: "from-indigo-600 via-blue-600 to-cyan-600", border: "border-indigo-200", btnBg: "bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200" },
+            emerald: { gradient: "from-emerald-600 via-teal-600 to-cyan-600", border: "border-emerald-200", btnBg: "bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200" },
+            rose: { gradient: "from-rose-500 via-pink-600 to-purple-600", border: "border-rose-200", btnBg: "bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200" },
+            amber: { gradient: "from-amber-500 via-orange-500 to-red-500", border: "border-amber-200", btnBg: "bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200" },
+            purple: { gradient: "from-purple-600 via-violet-600 to-indigo-600", border: "border-purple-200", btnBg: "bg-purple-50 hover:bg-purple-100 text-purple-700 border-purple-200" },
+            slate: { gradient: "from-slate-700 via-slate-800 to-zinc-900", border: "border-slate-300", btnBg: "bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300" }
+        };
+
+        let appConfig = {};
+        let drawnStudents = [];
+        let isDrawing = false;
+        let tempAbsentStudents = [];
+
+        // ==================== 雲端雙登入系統狀態 ====================
+        let cloudSocket = null;
+        let activeCloudAccount = null; // { mode: 'panda' | 'local', id: string, displayName: string }
+        const LOGIN_HUB_URL = 'https://pandapanda6666.github.io/login-hub/';
+
+        async function sha256Hex(str) {
+            const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+            return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        async function resolvePandaServerUrl() {
+            const urls = [
+                'https://pandapandaai.vercel.app/login-hub/server_url.txt',
+                'https://pandapanda6666.github.io/login-hub/server_url.txt'
+            ];
+            for (const u of urls) {
+                try {
+                    const res = await fetch(u + '?t=' + Date.now());
+                    if (res.ok) {
+                        const txt = await res.text();
+                        const decoded = atob(txt.trim().split('').reverse().join(''));
+                        if (decoded && decoded.startsWith('http')) return decoded;
+                    }
+                } catch (e) {}
+            }
+            return null;
+        }
+
+        function getActiveCloudAppId() {
+            if (!activeCloudAccount) return null;
+            return activeCloudAccount.mode === 'panda'
+                ? 'smart-classroom-panda-' + activeCloudAccount.id
+                : 'smart-classroom-local-' + activeCloudAccount.id;
+        }
+
+        function updateCloudStatusUI(statusText, isSynced) {
+            const btnLabel = document.getElementById('cloud-auth-label');
+            const btn = document.getElementById('cloud-auth-btn');
+            const statusEl = document.getElementById('cloud-sync-status');
+            const loggedInPanel = document.getElementById('cloud-logged-in-panel');
+            const loginPanel = document.getElementById('cloud-login-panel');
+            const badge = document.getElementById('cloud-account-type-badge');
+            const nameEl = document.getElementById('cloud-account-name');
+
+            if (activeCloudAccount) {
+                if (btnLabel) btnLabel.textContent = activeCloudAccount.displayName;
+                if (btn) btn.className = 'flex items-center space-x-2 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-all';
+                if (loggedInPanel) loggedInPanel.classList.remove('hidden');
+                if (loginPanel) loginPanel.classList.add('hidden');
+                if (badge) badge.textContent = activeCloudAccount.mode === 'panda' ? 'Panda 統一帳號 (SSO)' : '獨立教室帳號';
+                if (nameEl) nameEl.textContent = activeCloudAccount.displayName;
+            } else {
+                if (btnLabel) btnLabel.textContent = '登入 / 雲端同步';
+                if (btn) btn.className = 'flex items-center space-x-2 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs sm:text-sm font-bold shadow-sm transition-all';
+                if (loggedInPanel) loggedInPanel.classList.add('hidden');
+                if (loginPanel) loginPanel.classList.remove('hidden');
+            }
+
+            if (statusEl) {
+                const icon = isSynced ? '<i class="fa-solid fa-cloud-arrow-up text-emerald-600"></i>' : '<i class="fa-solid fa-hard-drive text-slate-400"></i>';
+                statusEl.innerHTML = `${icon} <span>${escapeHTML(statusText || '本機儲存中（登入可同步雲端）')}</span>`;
+            }
+        }
+
+        async function initCloudConnection() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const urlToken = urlParams.get('token');
+            if (urlToken) {
+                localStorage.setItem('panda_session_token', urlToken);
+                try {
+                    urlParams.delete('token');
+                    const cleanQs = urlParams.toString();
+                    window.history.replaceState({}, document.title, window.location.pathname + (cleanQs ? '?' + cleanQs : '') + window.location.hash);
+                } catch (e) {}
+            }
+
+            if (typeof io === 'undefined') return;
+            const serverUrl = await resolvePandaServerUrl();
+            if (!serverUrl) {
+                updateCloudStatusUI('無法連線伺服器（僅使用本機儲存）', false);
+                return;
+            }
+
+            cloudSocket = io(serverUrl, { transports: ['websocket', 'polling'] });
+            cloudSocket.on('connect', () => {
+                cloudSocket.emit('initClientInfo', { location: 'SmartClassroom', device: navigator.userAgent });
+                const pandaToken = localStorage.getItem('panda_session_token') || localStorage.getItem('sso_token');
+                const localUser = localStorage.getItem('sc_local_user');
+                const localHash = localStorage.getItem('sc_local_hash');
+
+                if (pandaToken) {
+                    cloudSocket.emit('tokenLogin', { token: pandaToken });
+                } else if (localUser && localHash) {
+                    verifyLocalAccountWithServer(localUser, localHash, true);
+                } else {
+                    updateCloudStatusUI('已連線伺服器，登入即可同步雲端', false);
+                }
+            });
+
+            cloudSocket.on('loginResult', (data) => {
+                if (data && data.success) {
+                    if (data.token) localStorage.setItem('panda_session_token', data.token);
+                    activeCloudAccount = {
+                        mode: 'panda',
+                        id: data.username,
+                        displayName: data.nickname || data.username
+                    };
+                    updateCloudStatusUI('正在同步 Panda 雲端資料...', true);
+                    syncConfigFromCloud(false);
+                } else {
+                    const localUser = localStorage.getItem('sc_local_user');
+                    const localHash = localStorage.getItem('sc_local_hash');
+                    if (localUser && localHash) {
+                        verifyLocalAccountWithServer(localUser, localHash, true);
+                    } else {
+                        updateCloudStatusUI('本機儲存中（登入可同步雲端）', false);
+                    }
+                }
+            });
+        }
+
+        function verifyLocalAccountWithServer(username, passHash, silent = false) {
+            if (!cloudSocket || !cloudSocket.connected) {
+                if (!silent) showToast('尚未連線至雲端伺服器，請稍後再試', 'error');
+                return;
+            }
+            cloudSocket.emit('getAppData', { appId: 'smart-classroom-local-accounts' }, (res) => {
+                const data = (res && res.success && res.data) ? res.data : (res || {});
+                const accounts = data.accounts || {};
+                if (accounts[username] && accounts[username].hash === passHash) {
+                    localStorage.setItem('sc_local_user', username);
+                    localStorage.setItem('sc_local_hash', passHash);
+                    activeCloudAccount = { mode: 'local', id: username, displayName: username };
+                    updateCloudStatusUI('已登入獨立帳號，正在同步雲端...', true);
+                    syncConfigFromCloud(!silent);
+                    closeModal('modal-cloud-auth');
+                } else {
+                    localStorage.removeItem('sc_local_user');
+                    localStorage.removeItem('sc_local_hash');
+                    if (!silent) showToast('獨立帳號或密碼錯誤', 'error');
+                }
+            });
+        }
+
+        async function submitLocalAccountAuth(e, actionType) {
+            if (e) e.preventDefault();
+            const username = document.getElementById('local-auth-user').value.trim();
+            const password = document.getElementById('local-auth-pass').value;
+            if (!username || !password) {
+                showToast('請輸入帳號與密碼', 'warning');
+                return;
+            }
+            if (!cloudSocket || !cloudSocket.connected) {
+                showToast('尚未連線至雲端伺服器，請稍後再試', 'error');
+                return;
+            }
+            const passHash = await sha256Hex(password);
+            if (actionType === 'login') {
+                verifyLocalAccountWithServer(username, passHash, false);
+            } else {
+                cloudSocket.emit('getAppData', { appId: 'smart-classroom-local-accounts' }, (res) => {
+                    const data = (res && res.success && res.data) ? res.data : (res || {});
+                    const accounts = data.accounts || {};
+                    if (accounts[username]) {
+                        showToast('此獨立帳號已被註冊，請直接登入或更換名稱', 'error');
+                        return;
+                    }
+                    accounts[username] = { hash: passHash, createdAt: new Date().toISOString() };
+                    cloudSocket.emit('saveAppData', {
+                        appId: 'smart-classroom-local-accounts',
+                        data: { accounts },
+                        projectName: '智慧教室獨立帳號清單'
+                    }, (saveRes) => {
+                        if (saveRes && saveRes.status === 'ok') {
+                            localStorage.setItem('sc_local_user', username);
+                            localStorage.setItem('sc_local_hash', passHash);
+                            activeCloudAccount = { mode: 'local', id: username, displayName: username };
+                            updateCloudStatusUI('已註冊並登入，正在同步雲端...', true);
+                            saveConfigToCloud();
+                            closeModal('modal-cloud-auth');
+                            showToast(`獨立帳號「${username}」註冊成功並已登入！`, 'success');
+                        } else {
+                            showToast('註冊失敗，請稍後再試', 'error');
+                        }
+                    });
+                });
+            }
+        }
+
+        function redirectToPandaSSO() {
+            const cleanReturn = window.location.origin + window.location.pathname;
+            window.location.href = LOGIN_HUB_URL + '?from=' + encodeURIComponent(cleanReturn);
+        }
+
+        function logoutCloudAccount() {
+            if (activeCloudAccount && activeCloudAccount.mode === 'panda') {
+                localStorage.removeItem('panda_session_token');
+                localStorage.removeItem('sso_token');
+            }
+            localStorage.removeItem('sc_local_user');
+            localStorage.removeItem('sc_local_hash');
+            activeCloudAccount = null;
+            updateCloudStatusUI('已登出，目前使用本機儲存', false);
+            showToast('已登出雲端帳號', 'info');
+        }
+
+        function syncConfigFromCloud(notify = false) {
+            const appId = getActiveCloudAppId();
+            if (!appId || !cloudSocket || !cloudSocket.connected) return;
+            cloudSocket.emit('getAppData', { appId }, (res) => {
+                const payloadData = (res && res.success && res.data) ? res.data : (res || {});
+                if (payloadData && payloadData.config) {
+                    appConfig = { ...DEFAULT_CONFIG, ...payloadData.config };
+                    if (Array.isArray(payloadData.drawnStudents)) {
+                        drawnStudents = payloadData.drawnStudents;
+                    }
+                    localStorage.setItem('classroom_manager_config_v2', JSON.stringify(appConfig));
+                    renderHome();
+                    renderCopyright();
+                    renderLotteryGrid();
+                    updateLoginCenterUI();
+                    updateCloudStatusUI(`雲端已同步 (${activeCloudAccount.displayName})`, true);
+                    if (notify) showToast('已從雲端載入最新教室設定！', 'success');
+                } else {
+                    saveConfigToCloud();
+                    if (notify) showToast('已將目前設定備份至雲端！', 'success');
+                }
+            });
+        }
+
+        function saveConfigToCloud() {
+            const appId = getActiveCloudAppId();
+            if (!appId || !cloudSocket || !cloudSocket.connected) return;
+            cloudSocket.emit('saveAppData', {
+                appId,
+                data: { config: appConfig, drawnStudents, updatedAt: new Date().toISOString() },
+                projectName: '智慧教室設定 (' + activeCloudAccount.displayName + ')'
+            }, (res) => {
+                if (res && res.status === 'ok') {
+                    updateCloudStatusUI(`雲端已同步 (${activeCloudAccount.displayName})`, true);
+                }
+            });
+        }
+
+        function openCloudAuthModal() {
+            updateCloudStatusUI(activeCloudAccount ? `雲端已同步 (${activeCloudAccount.displayName})` : '本機儲存中（登入可同步雲端）', Boolean(activeCloudAccount));
+            document.getElementById('modal-cloud-auth').classList.remove('hidden');
+        }
+
+        // ==================== 初始化應用程式 ====================
+        function initApp() {
+            loadConfig();
+            updateClock();
+            setInterval(updateClock, 1000);
+            renderHome();
+            renderCopyright();
+            renderLotteryGrid();
+            updateLoginCenterUI();
+            initWhiteboard();
+            initCloudConnection();
+        }
+
+        function loadConfig() {
+            const saved = localStorage.getItem('classroom_manager_config_v2') || localStorage.getItem('classroom_manager_config_v1');
+            if (saved) {
+                try {
+                    const parsed = JSON.parse(saved);
+                    if (!parsed.teachers && parsed.teacherName) {
+                        parsed.teachers = [{
+                            id: "t_migrated",
+                            name: parsed.teacherName,
+                            subject: "導師",
+                            gender: "male",
+                            color: "indigo",
+                            buttons: parsed.customButtons || DEFAULT_CONFIG.teachers[0].buttons
+                        }];
+                    }
+                    appConfig = { ...DEFAULT_CONFIG, ...parsed };
+                } catch (e) {
+                    appConfig = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+                }
+            } else {
+                appConfig = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+            }
+        }
+
+        function persistConfig() {
+            localStorage.setItem('classroom_manager_config_v2', JSON.stringify(appConfig));
+            saveConfigToCloud();
+        }
+
+        function renderCopyright() {
+            const footerEl = document.getElementById('footer-copyright-text');
+            if (footerEl) {
+                footerEl.textContent = appConfig.copyrightText || DEFAULT_CONFIG.copyrightText;
+            }
+        }
+
+        // ==================== 2. 導覽與介面切換 ====================
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-section').forEach(sec => sec.classList.add('hidden'));
+            document.getElementById(`sec-${tabId}`).classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('bg-indigo-50', 'text-indigo-700');
+                btn.classList.add('text-slate-600', 'hover:bg-slate-100');
+            });
+            const activeDesktopBtn = document.getElementById(`nav-${tabId}`);
+            if (activeDesktopBtn) {
+                activeDesktopBtn.classList.add('bg-indigo-50', 'text-indigo-700');
+                activeDesktopBtn.classList.remove('text-slate-600', 'hover:bg-slate-100');
+            }
+
+            document.querySelectorAll('.m-nav-btn').forEach(btn => {
+                btn.classList.remove('text-indigo-600');
+                btn.classList.add('text-slate-500');
+            });
+            const activeMobileBtn = document.getElementById(`m-nav-${tabId}`);
+            if (activeMobileBtn) {
+                activeMobileBtn.classList.add('text-indigo-600');
+                activeMobileBtn.classList.remove('text-slate-500');
+            }
+
+            if (tabId === 'whiteboard') {
+                setTimeout(resizeCanvas, 50);
+            }
+        }
+
+        // ==================== 3. 首頁邏輯 ====================
+        function updateClock() {
+            const now = new Date();
+            const dateOptions = { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' };
+            document.getElementById('live-date').textContent = now.toLocaleDateString('zh-TW', dateOptions);
+            document.getElementById('live-clock').textContent = now.toTimeString().split(' ')[0];
+        }
+
+        function getTeacherAvatarSVG(gender) {
+            if (gender === 'female') {
+                return `
+                <svg viewBox="0 0 64 64" class="w-16 h-16 drop-shadow-sm">
+                    <circle cx="32" cy="32" r="30" fill="#ffffff" fill-opacity="0.95"/>
+                    <path d="M16 34 C16 18, 48 18, 48 34 L50 50 C42 54, 22 54, 14 50 Z" fill="#334155"/>
+                    <path d="M18 54 C18 44, 46 44, 46 54" fill="#f43f5e"/>
+                    <circle cx="32" cy="31" r="12" fill="#fed7aa"/>
+                    <path d="M20 29 C20 20, 44 20, 44 29 C38 25, 26 25, 20 29 Z" fill="#334155"/>
+                    <circle cx="28" cy="31" r="1.5" fill="#1e293b"/>
+                    <circle cx="36" cy="31" r="1.5" fill="#1e293b"/>
+                    <path d="M29 36 Q32 39 35 36" stroke="#be123c" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+                </svg>`;
+            } else if (gender === 'neutral') {
+                return `
+                <svg viewBox="0 0 64 64" class="w-16 h-16 drop-shadow-sm">
+                    <circle cx="32" cy="32" r="30" fill="#ffffff" fill-opacity="0.95"/>
+                    <path d="M18 54 C18 44, 46 44, 46 54" fill="#0d9488"/>
+                    <circle cx="32" cy="31" r="12" fill="#fed7aa"/>
+                    <path d="M20 28 C20 18, 44 18, 44 28 C40 23, 24 23, 20 28 Z" fill="#475569"/>
+                    <circle cx="28" cy="31" r="1.5" fill="#1e293b"/>
+                    <circle cx="36" cy="31" r="1.5" fill="#1e293b"/>
+                    <path d="M29 36 Q32 38.5 35 36" stroke="#1e293b" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+                </svg>`;
+            } else {
+                return `
+                <svg viewBox="0 0 64 64" class="w-16 h-16 drop-shadow-sm">
+                    <circle cx="32" cy="32" r="30" fill="#ffffff" fill-opacity="0.95"/>
+                    <path d="M18 54 C18 44, 46 44, 46 54" fill="#2563eb"/>
+                    <polygon points="32,45 28,54 36,54" fill="#ffffff"/>
+                    <circle cx="32" cy="31" r="12" fill="#fed7aa"/>
+                    <path d="M20 28 C20 17, 44 17, 44 28 C42 22, 22 22, 20 28 Z" fill="#1e293b"/>
+                    <rect x="24" y="28.5" width="6.5" height="4.5" rx="1" stroke="#334155" stroke-width="1.2" fill="none"/>
+                    <rect x="33.5" y="28.5" width="6.5" height="4.5" rx="1" stroke="#334155" stroke-width="1.2" fill="none"/>
+                    <line x1="30.5" y1="30.5" x2="33.5" y2="30.5" stroke="#334155" stroke-width="1.2"/>
+                    <circle cx="27.2" cy="30.8" r="1.2" fill="#1e293b"/>
+                    <circle cx="36.8" cy="30.8" r="1.2" fill="#1e293b"/>
+                    <path d="M29 36.5 Q32 39 35 36.5" stroke="#1e293b" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+                </svg>`;
+            }
+        }
+
+        function renderHome() {
+            document.getElementById('home-total-students').textContent = appConfig.totalStudents;
+            document.getElementById('home-absent-count').textContent = appConfig.absentStudents.length;
+
+            const container = document.getElementById('teachers-cards-container');
+            container.innerHTML = '';
+
+            if (!appConfig.teachers || appConfig.teachers.length === 0) {
+                container.innerHTML = `<div class="col-span-full text-center py-10 text-slate-400 bg-white/70 rounded-3xl border-2 border-dashed border-slate-300">尚未設定任何老師，請點擊右上角「系統設定」新增老師。</div>`;
+                return;
+            }
+
+            if (appConfig.teachers.length === 1) {
+                container.className = "w-full max-w-2xl mx-auto grid grid-cols-1 gap-6";
+            } else {
+                container.className = "w-full max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6";
+            }
+
+            appConfig.teachers.forEach((teacher) => {
+                const theme = TEACHER_THEMES[teacher.color] || TEACHER_THEMES.indigo;
+                const card = document.createElement('div');
+                card.className = `bg-white rounded-3xl shadow-lg hover:shadow-xl transition-all duration-300 border ${theme.border} overflow-hidden flex flex-col`;
+
+                const headerSection = document.createElement('div');
+                headerSection.className = `bg-gradient-to-r ${theme.gradient} p-6 text-white relative`;
+                headerSection.innerHTML = `
+                    <div class="flex items-center space-x-4">
+                        <div class="flex-shrink-0 transform hover:scale-105 transition-transform">
+                            ${getTeacherAvatarSVG(teacher.gender)}
+                        </div>
+                        <div class="flex-grow min-w-0">
+                            <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/20 backdrop-blur-sm text-white mb-1.5">
+                                <i class="fa-solid fa-book-open mr-1"></i>${escapeHTML(teacher.subject || '任課教師')}
+                            </span>
+                            <button onclick="triggerTeacherGreeting('${escapeHTML(teacher.name)}', '${escapeHTML(teacher.subject || '')}')" 
+                                class="w-full text-left group flex items-center justify-between bg-white/15 hover:bg-white/25 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-white/30 transition-all active:scale-98">
+                                <span class="text-xl sm:text-2xl font-extrabold tracking-wide truncate">
+                                    我是 <span class="underline decoration-amber-300 decoration-4 underline-offset-4 text-amber-200">${escapeHTML(teacher.name)}</span> 老師
+                                </span>
+                                <i class="fa-solid fa-hand-pointer text-white/80 group-hover:translate-x-1 transition-transform ml-2"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+
+                const buttonsSection = document.createElement('div');
+                buttonsSection.className = "p-5 bg-white flex-grow flex flex-col justify-between space-y-3";
+                
+                const labelHeader = document.createElement('div');
+                labelHeader.className = "text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between";
+                labelHeader.innerHTML = `<span>${escapeHTML(teacher.name)}老師的專屬工具按鈕</span><span>${(teacher.buttons || []).length} 個項目</span>`;
+                buttonsSection.appendChild(labelHeader);
+
+                const btnGrid = document.createElement('div');
+                btnGrid.className = "grid grid-cols-1 sm:grid-cols-2 gap-2.5";
+
+                if (!teacher.buttons || teacher.buttons.length === 0) {
+                    btnGrid.innerHTML = `<div class="col-span-full text-xs text-slate-400 py-3 text-center bg-slate-50 rounded-xl">尚未設定專屬按鈕</div>`;
+                } else {
+                    teacher.buttons.forEach(btn => {
+                        const btnEl = document.createElement('button');
+                        btnEl.className = `px-4 py-3 rounded-xl border font-bold text-sm shadow-sm hover:shadow transition-all transform hover:-translate-y-0.5 active:scale-95 flex items-center justify-between ${theme.btnBg}`;
+                        btnEl.innerHTML = `
+                            <span class="truncate pr-2">${escapeHTML(btn.label)}</span>
+                            <i class="fa-solid fa-arrow-right text-xs opacity-60"></i>
+                        `;
+                        btnEl.onclick = () => executeCustomButtonAction(btn.action);
+                        btnGrid.appendChild(btnEl);
+                    });
+                }
+
+                buttonsSection.appendChild(btnGrid);
+                card.appendChild(headerSection);
+                card.appendChild(buttonsSection);
+                container.appendChild(card);
+            });
+        }
+
+        function executeCustomButtonAction(action) {
+            const act = action.trim();
+            if (act === 'lottery') switchTab('lottery');
+            else if (act === 'whiteboard') switchTab('whiteboard');
+            else if (act === 'login') switchTab('login');
+            else if (act.startsWith('http://') || act.startsWith('https://')) {
+                window.open(act, '_blank', 'noopener,noreferrer');
+            } else {
+                window.open('https://' + act, '_blank', 'noopener,noreferrer');
+            }
+        }
+
+        function triggerTeacherGreeting(teacherName, subject) {
+            const presentCount = appConfig.totalStudents - appConfig.absentStudents.length;
+            const absentText = appConfig.absentStudents.length > 0 
+                ? `今日缺席座號：${appConfig.absentStudents.sort((a,b)=>a-b).join(', ')} 號` 
+                : `今日全班全員到齊！`;
+            const subjText = subject ? `（${subject}）` : '';
+            showToast(`${teacherName}老師${subjText}您好！應到 ${appConfig.totalStudents} 人，實到 ${presentCount} 人。${absentText}`, 'info');
+        }
+
+        // ==================== 4. 抽籤工具邏輯 ====================
+        function renderLotteryGrid() {
+            document.getElementById('lottery-total-display').textContent = appConfig.totalStudents;
+            const grid = document.getElementById('seats-grid');
+            grid.innerHTML = '';
+
+            for (let i = 1; i <= appConfig.totalStudents; i++) {
+                const isAbsent = appConfig.absentStudents.includes(i);
+                const isDrawn = drawnStudents.includes(i);
+
+                const btn = document.createElement('button');
+                btn.textContent = i;
+                btn.title = isAbsent ? `${i}號 (今日缺席 - 點擊切換)` : `${i}號 (點擊設為缺席)`;
+                
+                let baseClass = "h-10 rounded-xl font-bold text-sm transition-all flex items-center justify-center shadow-sm ";
+                if (isAbsent) baseClass += "bg-rose-500 text-white hover:bg-rose-600 line-through opacity-90";
+                else if (isDrawn) baseClass += "bg-slate-200 text-slate-500 border border-slate-300";
+                else baseClass += "bg-emerald-500 text-white hover:bg-emerald-600";
+
+                btn.className = baseClass;
+                btn.onclick = () => toggleSeatAbsentQuick(i);
+                grid.appendChild(btn);
+            }
+            renderDrawnHistory();
+        }
+
+        function toggleSeatAbsentQuick(seatNum) {
+            if (isDrawing) return;
+            const idx = appConfig.absentStudents.indexOf(seatNum);
+            if (idx > -1) {
+                appConfig.absentStudents.splice(idx, 1);
+                showToast(`座號 ${seatNum} 號已設為「出席」`, 'success');
+            } else {
+                appConfig.absentStudents.push(seatNum);
+                showToast(`座號 ${seatNum} 號已設為「今日缺席」`, 'warning');
+            }
+            persistConfig();
+            renderLotteryGrid();
+            renderHome();
+        }
+
+        function startDraw() {
+            if (isDrawing) return;
+            const noRepeat = document.getElementById('no-repeat-checkbox').checked;
+            let candidates = [];
+            for (let i = 1; i <= appConfig.totalStudents; i++) {
+                if (appConfig.absentStudents.includes(i)) continue;
+                if (noRepeat && drawnStudents.includes(i)) continue;
+                candidates.push(i);
+            }
+
+            if (candidates.length === 0) {
+                showToast("沒有可抽取的座號了！請重置已抽名單或檢查缺席設定。", "error");
+                return;
+            }
+
+            isDrawing = true;
+            const btnDraw = document.getElementById('btn-draw');
+            const displayBox = document.getElementById('lottery-display');
+            const numEl = document.getElementById('lottery-number');
+            const statusEl = document.getElementById('lottery-status-text');
+
+            btnDraw.disabled = true;
+            btnDraw.classList.add('opacity-60', 'cursor-not-allowed');
+            displayBox.classList.add('animate-draw', 'border-amber-400');
+            displayBox.classList.remove('border-indigo-500');
+            statusEl.textContent = "正在隨機抽選中...";
+
+            let ticks = 0;
+            const maxTicks = 22;
+            const interval = setInterval(() => {
+                const randomPreview = candidates[Math.floor(Math.random() * candidates.length)];
+                numEl.textContent = randomPreview;
+                ticks++;
+
+                if (ticks >= maxTicks) {
+                    clearInterval(interval);
+                    const winner = candidates[Math.floor(Math.random() * candidates.length)];
+                    numEl.textContent = winner;
+                    if (!drawnStudents.includes(winner)) drawnStudents.push(winner);
+
+                    displayBox.classList.remove('animate-draw', 'border-amber-400');
+                    displayBox.classList.add('border-emerald-500');
+                    statusEl.innerHTML = `<span class="text-emerald-600 font-bold"><i class="fa-solid fa-star mr-1"></i>恭喜 ${winner} 號同學被抽中！</span>`;
+                    
+                    btnDraw.disabled = false;
+                    btnDraw.classList.remove('opacity-60', 'cursor-not-allowed');
+                    isDrawing = false;
+
+                    persistConfig();
+                    renderLotteryGrid();
+                }
+            }, 60);
+        }
+
+        function resetDrawnHistory() {
+            if (isDrawing) return;
+            drawnStudents = [];
+            document.getElementById('lottery-number').textContent = "--";
+            document.getElementById('lottery-status-text').textContent = "已重置抽籤紀錄，可重新抽取";
+            const displayBox = document.getElementById('lottery-display');
+            displayBox.classList.remove('border-emerald-500');
+            displayBox.classList.add('border-indigo-500');
+            persistConfig();
+            renderLotteryGrid();
+            showToast("已清空本節課抽籤紀錄", "info");
+        }
+
+        function renderDrawnHistory() {
+            const listEl = document.getElementById('drawn-history-list');
+            if (drawnStudents.length === 0) {
+                listEl.innerHTML = `<span class="text-xs text-slate-400">尚未抽取任何號碼</span>`;
+                return;
+            }
+            listEl.innerHTML = drawnStudents.map((num, idx) => `
+                <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-100 text-indigo-800">
+                    <span class="text-indigo-400 mr-1">#${idx + 1}</span> ${num}號
+                </span>
+            `).join('');
+        }
+
+        // ==================== 5. 白板工具邏輯 ====================
+        let canvas, ctx;
+        let painting = false;
+        let currentPenColor = '#1e293b';
+        let currentPenSize = 3;
+        let isEraser = false;
+
+        function initWhiteboard() {
+            canvas = document.getElementById('whiteboard-canvas');
+            ctx = canvas.getContext('2d');
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+
+            canvas.addEventListener('mousedown', startPosition);
+            canvas.addEventListener('mouseup', endPosition);
+            canvas.addEventListener('mousemove', draw);
+            canvas.addEventListener('mouseleave', endPosition);
+
+            canvas.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                const touch = e.touches[0];
+                canvas.dispatchEvent(new MouseEvent('mousedown', { clientX: touch.clientX, clientY: touch.clientY }));
+            }, { passive: false });
+
+            canvas.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                canvas.dispatchEvent(new MouseEvent('mouseup', {}));
+            }, { passive: false });
+
+            canvas.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                const touch = e.touches[0];
+                canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: touch.clientX, clientY: touch.clientY }));
+            }, { passive: false });
+        }
+
+        function resizeCanvas() {
+            if (!canvas) return;
+            const container = document.getElementById('canvas-container');
+            if (container.clientWidth === 0 || container.clientHeight === 0) return;
+
+            const tempImage = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            if (tempImage.width > 0 && tempImage.height > 0) {
+                ctx.putImageData(tempImage, 0, 0);
+            }
+        }
+
+        function startPosition(e) { painting = true; draw(e); }
+        function endPosition() { painting = false; ctx.beginPath(); }
+
+        function draw(e) {
+            if (!painting) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            ctx.lineWidth = isEraser ? currentPenSize * 4 : currentPenSize;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = isEraser ? '#ffffff' : currentPenColor;
+
+            ctx.lineTo(x, y);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+        }
+
+        function setPenColor(color) {
+            isEraser = false;
+            currentPenColor = color;
+            updateEraserUI();
+            document.querySelectorAll('.color-btn').forEach(btn => {
+                if (btn.dataset.color === color) btn.classList.add('ring-2', 'ring-offset-2', 'ring-slate-800', 'scale-110');
+                else btn.classList.remove('ring-2', 'ring-offset-2', 'ring-slate-800', 'scale-110');
+            });
+        }
+
+        function setPenSize(size) {
+            currentPenSize = size;
+            document.querySelectorAll('.size-btn').forEach(btn => {
+                if (parseInt(btn.dataset.size) === size) {
+                    btn.classList.add('bg-white', 'shadow-sm', 'text-slate-800');
+                    btn.classList.remove('text-slate-600');
+                } else {
+                    btn.classList.remove('bg-white', 'shadow-sm', 'text-slate-800');
+                    btn.classList.add('text-slate-600');
+                }
+            });
+        }
+
+        function toggleEraser() { isEraser = !isEraser; updateEraserUI(); }
+
+        function updateEraserUI() {
+            const btn = document.getElementById('btn-eraser');
+            if (isEraser) {
+                btn.classList.remove('bg-slate-100', 'text-slate-700');
+                btn.classList.add('bg-indigo-600', 'text-white');
+            } else {
+                btn.classList.add('bg-slate-100', 'text-slate-700');
+                btn.classList.remove('bg-indigo-600', 'text-white');
+            }
+        }
+
+        function clearWhiteboard() {
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            showToast("白板已清空", "info");
+        }
+
+        function downloadWhiteboard() {
+            const link = document.createElement('a');
+            link.download = `教室白板筆記_${new Date().toISOString().slice(0,10)}.png`;
+            link.href = canvas.toDataURL();
+            link.click();
+            showToast("已下載白板圖片", "success");
+        }
+
+        // ==================== 6. Google 登入中心邏輯 ====================
+        function updateLoginCenterUI() {
+            const domain = appConfig.schoolDomain.startsWith('@') ? appConfig.schoolDomain : '@' + appConfig.schoolDomain;
+            document.getElementById('display-school-domain').textContent = domain;
+        }
+
+        function handleGoogleLogin(type) {
+            let targetUrl = "";
+            if (type === 'personal') {
+                const emailSuffix = encodeURIComponent("@gmail.com");
+                targetUrl = `https://accounts.google.com/v3/signin/identifier?Email=${emailSuffix}&flowName=GlifWebSignIn&flowEntry=ServiceLogin&prompt=login`;
+                showToast("正在開啟個人 Gmail 登入頁面...", "info");
+            } else if (type === 'school') {
+                let domain = appConfig.schoolDomain.trim();
+                if (!domain.startsWith('@')) domain = '@' + domain;
+                const emailSuffix = encodeURIComponent(domain);
+                targetUrl = `https://accounts.google.com/v3/signin/identifier?Email=${emailSuffix}&flowName=GlifWebSignIn&flowEntry=ServiceLogin&prompt=login`;
+                showToast(`正在開啟學校帳號 (${domain}) 登入頁面...`, "info");
+            } else if (type === 'chooser') {
+                targetUrl = `https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fmyaccount.google.com%2F&hl=zh-TW`;
+                showToast("正在開啟 Google 帳號選擇清單...", "info");
+            }
+            if (targetUrl) window.open(targetUrl, '_blank', 'noopener,noreferrer');
+        }
+
+        // ==================== 7. 管理員密碼與系統設定視窗 ====================
+        function openPasswordModal() {
+            document.getElementById('input-admin-pwd').value = '';
+            document.getElementById('pwd-error-msg').classList.add('hidden');
+            document.getElementById('modal-password').classList.remove('hidden');
+            setTimeout(() => document.getElementById('input-admin-pwd').focus(), 100);
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.add('hidden');
+        }
+
+        function verifyAdminPassword(e) {
+            e.preventDefault();
+            const inputPwd = document.getElementById('input-admin-pwd').value;
+            if (inputPwd === appConfig.adminPassword) {
+                closeModal('modal-password');
+                openSettingsModal();
+            } else {
+                document.getElementById('pwd-error-msg').classList.remove('hidden');
+                document.getElementById('input-admin-pwd').value = '';
+                document.getElementById('input-admin-pwd').focus();
+            }
+        }
+
+        function openSettingsModal() {
+            document.getElementById('set-total-students').value = appConfig.totalStudents;
+            document.getElementById('set-school-domain').value = appConfig.schoolDomain;
+            document.getElementById('set-admin-password').value = appConfig.adminPassword;
+            document.getElementById('set-copyright-text').value = appConfig.copyrightText || DEFAULT_CONFIG.copyrightText;
+
+            const teachersListContainer = document.getElementById('settings-teachers-list');
+            teachersListContainer.innerHTML = '';
+            (appConfig.teachers || []).forEach(teacher => addTeacherSettingCard(teacher));
+
+            tempAbsentStudents = [...appConfig.absentStudents];
+            renderSettingsAbsentGrid(appConfig.totalStudents);
+
+            document.getElementById('set-total-students').oninput = (e) => {
+                const val = parseInt(e.target.value) || 1;
+                renderSettingsAbsentGrid(Math.min(Math.max(val, 1), 100));
+            };
+
+            document.getElementById('modal-settings').classList.remove('hidden');
+        }
+
+        function addTeacherSettingCard(teacherData = null) {
+            const t = teacherData || {
+                id: 't_' + Date.now() + Math.random().toString(36).substr(2, 4),
+                name: '',
+                subject: '',
+                gender: 'male',
+                color: 'indigo',
+                buttons: [{ label: '課堂抽籤', action: 'lottery' }]
+            };
+
+            const container = document.getElementById('settings-teachers-list');
+            const card = document.createElement('div');
+            card.className = 'teacher-setting-card bg-white p-4 rounded-2xl border-2 border-slate-200 shadow-sm space-y-3';
+            card.dataset.teacherId = t.id;
+
+            card.innerHTML = `
+                <div class="flex justify-between items-center border-b border-slate-100 pb-2">
+                    <span class="text-xs font-bold text-indigo-600 uppercase tracking-wider"><i class="fa-solid fa-chalkboard-user mr-1"></i>教師資料與專屬按鈕</span>
+                    <button type="button" onclick="this.closest('.teacher-setting-card').remove()" class="text-xs text-rose-500 hover:bg-rose-50 px-2 py-1 rounded-lg font-medium">
+                        <i class="fa-solid fa-trash-can mr-1"></i>移除此老師
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">教師姓名【**】</label>
+                        <input type="text" placeholder="例如：王大明" value="${escapeHTML(t.name)}" class="t-name-input w-full px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">任教科目</label>
+                        <input type="text" placeholder="例如：數學科 / 導師" value="${escapeHTML(t.subject)}" class="t-subject-input w-full px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">圖像性別</label>
+                        <select class="t-gender-input w-full px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none bg-slate-50">
+                            <option value="male" ${t.gender === 'male' ? 'selected' : ''}>男老師</option>
+                            <option value="female" ${t.gender === 'female' ? 'selected' : ''}>女老師</option>
+                            <option value="neutral" ${t.gender === 'neutral' ? 'selected' : ''}>中性 / Q版</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">卡片主題顏色</label>
+                        <select class="t-color-input w-full px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none bg-slate-50">
+                            <option value="indigo" ${t.color === 'indigo' ? 'selected' : ''}>靛藍色 (Indigo)</option>
+                            <option value="emerald" ${t.color === 'emerald' ? 'selected' : ''}>翠綠色 (Emerald)</option>
+                            <option value="rose" ${t.color === 'rose' ? 'selected' : ''}>玫瑰粉 (Rose)</option>
+                            <option value="amber" ${t.color === 'amber' ? 'selected' : ''}>琥珀橘 (Amber)</option>
+                            <option value="purple" ${t.color === 'purple' ? 'selected' : ''}>紫羅蘭 (Purple)</option>
+                            <option value="slate" ${t.color === 'slate' ? 'selected' : ''}>極簡灰 (Slate)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/80 space-y-2">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs font-bold text-slate-600">此老師圖像內的【專屬按鈕】</span>
+                        <button type="button" onclick="addTeacherButtonRow(this.parentElement.nextElementSibling)" class="px-2.5 py-1 rounded-lg bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-xs font-bold transition-colors">
+                            <i class="fa-solid fa-plus mr-1"></i>新增按鈕
+                        </button>
+                    </div>
+                    <div class="t-buttons-container space-y-2"></div>
+                </div>
+            `;
+
+            const btnContainer = card.querySelector('.t-buttons-container');
+            (t.buttons || []).forEach(btn => addTeacherButtonRow(btnContainer, btn));
+            container.appendChild(card);
+        }
+
+        function addTeacherButtonRow(containerEl, btnData = { label: '', action: '' }) {
+            const row = document.createElement('div');
+            row.className = 't-btn-row flex flex-wrap sm:flex-nowrap items-center gap-2';
+            row.innerHTML = `
+                <input type="text" placeholder="按鈕名稱 (如：課堂抽籤)" value="${escapeHTML(btnData.label)}" class="btn-label-input w-full sm:w-2/5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs outline-none focus:border-indigo-500">
+                <input type="text" placeholder="網址或指令 (lottery / whiteboard / login)" value="${escapeHTML(btnData.action)}" class="btn-action-input w-full sm:w-3/5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono outline-none focus:border-indigo-500">
+                <button type="button" onclick="this.parentElement.remove()" class="p-1.5 text-rose-500 hover:bg-rose-100 rounded-lg flex-shrink-0" title="刪除此按鈕">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            `;
+            containerEl.appendChild(row);
+        }
+
+        function renderSettingsAbsentGrid(count) {
+            const grid = document.getElementById('settings-absent-grid');
+            grid.innerHTML = '';
+            for (let i = 1; i <= count; i++) {
+                const isAbsent = tempAbsentStudents.includes(i);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = i;
+                btn.className = `h-8 rounded-lg text-xs font-bold transition-colors ${isAbsent ? 'bg-rose-500 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`;
+                btn.onclick = () => {
+                    const idx = tempAbsentStudents.indexOf(i);
+                    if (idx > -1) tempAbsentStudents.splice(idx, 1);
+                    else tempAbsentStudents.push(i);
+                    renderSettingsAbsentGrid(count);
+                };
+                grid.appendChild(btn);
+            }
+        }
+
+        function clearAllAbsentInSettings() {
+            tempAbsentStudents = [];
+            const count = parseInt(document.getElementById('set-total-students').value) || appConfig.totalStudents;
+            renderSettingsAbsentGrid(count);
+        }
+
+        function saveSettings() {
+            let newTotal = parseInt(document.getElementById('set-total-students').value) || 30;
+            newTotal = Math.min(Math.max(newTotal, 1), 100);
+
+            let newDomain = document.getElementById('set-school-domain').value.trim() || "@school.edu.tw";
+            if (!newDomain.startsWith('@')) newDomain = '@' + newDomain;
+
+            const newPwd = document.getElementById('set-admin-password').value.trim() || "1234";
+            const newCopyright = document.getElementById('set-copyright-text').value.trim() || DEFAULT_CONFIG.copyrightText;
+            const validAbsent = tempAbsentStudents.filter(num => num <= newTotal);
+
+            const newTeachers = [];
+            document.querySelectorAll('.teacher-setting-card').forEach(card => {
+                const name = card.querySelector('.t-name-input').value.trim();
+                const subject = card.querySelector('.t-subject-input').value.trim();
+                const gender = card.querySelector('.t-gender-input').value;
+                const color = card.querySelector('.t-color-input').value;
+
+                if (name) {
+                    const teacherButtons = [];
+                    card.querySelectorAll('.t-btn-row').forEach(row => {
+                        const label = row.querySelector('.btn-label-input').value.trim();
+                        const action = row.querySelector('.btn-action-input').value.trim();
+                        if (label && action) teacherButtons.push({ label, action });
+                    });
+
+                    newTeachers.push({
+                        id: card.dataset.teacherId || ('t_' + Date.now()),
+                        name, subject, gender, color, buttons: teacherButtons
+                    });
+                }
+            });
+
+            appConfig.teachers = newTeachers;
+            appConfig.totalStudents = newTotal;
+            appConfig.absentStudents = validAbsent;
+            appConfig.schoolDomain = newDomain;
+            appConfig.adminPassword = newPwd;
+            appConfig.copyrightText = newCopyright;
+            drawnStudents = drawnStudents.filter(num => num <= newTotal);
+
+            persistConfig();
+            renderHome();
+            renderCopyright();
+            renderLotteryGrid();
+            updateLoginCenterUI();
+            closeModal('modal-settings');
+            showToast("系統設定已成功儲存並套用！", "success");
+        }
+
+        function resetToDefaultSettings() {
+            appConfig = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+            drawnStudents = [];
+            persistConfig();
+            renderHome();
+            renderCopyright();
+            renderLotteryGrid();
+            updateLoginCenterUI();
+            closeModal('modal-settings');
+            showToast("已恢復原廠預設值（管理員密碼：1234）", "info");
+        }
+
+        // ==================== 8. 工具函式 ====================
+        function escapeHTML(str) {
+            if (!str) return '';
+            return str.replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+            }[tag]));
+        }
+
+        let toastTimeout;
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast-notification');
+            const icon = document.getElementById('toast-icon');
+            const msgEl = document.getElementById('toast-message');
+
+            msgEl.textContent = message;
+            icon.className = 'fa-solid text-lg ';
+            if (type === 'success') icon.className += 'fa-circle-check text-emerald-400';
+            else if (type === 'error') icon.className += 'fa-circle-xmark text-rose-400';
+            else if (type === 'warning') icon.className += 'fa-triangle-exclamation text-amber-400';
+            else icon.className += 'fa-circle-info text-blue-400';
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3500);
+        }
+
+        window.onload = initApp;
+    </script>
+</body>
+</html>
