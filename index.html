@@ -3244,17 +3244,13 @@
                         </div>
                         <div style="flex-shrink:0; padding:8px 16px; background:#162032; border-bottom:1px solid #334155; display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;">
                             <select id="agy-conv-select" onchange="onAgyConvChanged(this)" style="flex:1; min-width:180px; background:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; padding:6px 10px; font-size:13px; overflow:hidden; text-overflow:ellipsis;"></select>
-                            <select id="agy-model-select" title="選擇執行模型" style="flex-shrink:0; background:#0f172a; color:#e2e8f0; border:1px solid #475569; border-radius:8px; padding:6px 8px; font-size:12px;">
-                                <option value="">預設模型</option>
-                                <option value="gemini-4-hydrogen-low">Gemini 4 Low</option>
-                                <option value="gemini-4-hydrogen-medium">Gemini 4 Medium</option>
-                                <option value="gemini-4-hydrogen-high">Gemini 4 High</option>
-                                <option value="gemini-4-hydrogen-xhigh">Gemini 4 XHigh</option>
+                            <select id="agy-model-select" title="自動偵測可用模型" style="flex-shrink:0; background:#0f172a; color:#e2e8f0; border:1px solid #475569; border-radius:8px; padding:6px 8px; font-size:12px;">
+                                <option value="">預設模型 (自動偵測中...)</option>
                             </select>
                             <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; color:#cbd5e1; cursor:pointer; white-space:nowrap;" title="僅 CLI 對話支援 --resume 接續；IDE 歷史對話勾選無效時會自動改以新對話執行">
                                 <input type="checkbox" id="agy-resume-chk" /> 接續 CLI 對話
                             </label>
-                            <button onclick="loadAgyConversations(); refreshAgyUsage();" style="flex-shrink:0; background:#1e40af; color:#fff; border:none; border-radius:8px; padding:6px 12px; font-size:12px; cursor:pointer; white-space:nowrap;">重新整理</button>
+                            <button onclick="loadAgyConversations(); refreshAgyUsage(); refreshAgyModels();" style="flex-shrink:0; background:#1e40af; color:#fff; border:none; border-radius:8px; padding:6px 12px; font-size:12px; cursor:pointer; white-space:nowrap;">重新整理</button>
                         </div>
                         <div id="agy-usage-drawer" style="display:none; flex-shrink:0; max-height:160px; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; touch-action:pan-y; background:#0b1324; border-bottom:1px solid #334155; padding:10px 16px;">
                             <div style="font-size:12px; color:#94a3b8;">正在查詢帳號額度...</div>
@@ -3265,12 +3261,18 @@
                         <div id="agy-messages-box" style="flex:1 1 0%; min-height:0; min-width:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; touch-action:pan-y; padding:16px; display:flex; flex-direction:column; gap:12px; background:#0b1120; box-sizing:border-box;">
                             <div style="color:#94a3b8; font-size:13px; text-align:center; margin-top:20px;">正在載入對話清單...</div>
                         </div>
-                        <div style="flex-shrink:0; padding:12px 16px; background:#1e293b; border-top:1px solid #334155; display:flex; flex-direction:column; gap:6px;">
+                        <div style="flex-shrink:0; padding:10px 16px; background:#1e293b; border-top:1px solid #334155; display:flex; flex-direction:column; gap:6px;">
+                            <div id="agy-attach-preview" style="display:none; flex-wrap:wrap; gap:6px; align-items:center;"></div>
+                            <div id="agy-send-progress-wrap" style="display:none; width:100%; background:#0f172a; border-radius:999px; height:6px; overflow:hidden; border:1px solid #334155;">
+                                <div id="agy-send-progress-bar" style="width:0%; height:100%; background:#38bdf8; transition:width 0.2s ease;"></div>
+                            </div>
                             <div style="display:flex; gap:8px; min-width:0; align-items:flex-end;">
-                                <textarea id="agy-prompt-input" rows="2" onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();submitAgyPromptQueue();}" placeholder="輸入指令交由本機 agy.exe 執行（Enter 送出，Shift+Enter 換行）..." style="flex:1; min-width:0; resize:vertical; max-height:120px; background:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; padding:8px 12px; font-size:13.5px; font-family:inherit; overscroll-behavior:contain; touch-action:pan-y;"></textarea>
+                                <input id="agy-file-input" type="file" multiple style="display:none;" onchange="handleAgyFilesSelected(this.files); this.value='';" />
+                                <button type="button" onclick="document.getElementById('agy-file-input').click()" title="附加檔案或圖片（也支援直接 Ctrl+V 貼上圖片）" style="flex-shrink:0; background:#334155; color:#e2e8f0; border:1px solid #475569; border-radius:8px; padding:10px 12px; font-size:13px; cursor:pointer;"><i class="fas fa-paperclip"></i></button>
+                                <textarea id="agy-prompt-input" rows="2" onpaste="handleAgyPaste(event)" onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();submitAgyPromptQueue();}" placeholder="輸入指令交由本機 agy.exe 執行（支援 Ctrl+V 貼上圖片、Enter 送出、Shift+Enter 換行）..." style="flex:1; min-width:0; resize:vertical; max-height:120px; background:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; padding:8px 12px; font-size:13.5px; font-family:inherit; overscroll-behavior:contain; touch-action:pan-y;"></textarea>
                                 <button id="agy-prompt-submit-btn" onclick="submitAgyPromptQueue()" style="flex-shrink:0; background:#0284c7; color:#fff; border:none; border-radius:8px; padding:10px 16px; font-weight:bold; font-size:13px; cursor:pointer; white-space:nowrap;">送出執行</button>
                             </div>
-                            <div id="agy-prompt-hint" style="font-size:11.5px; color:#94a3b8; line-height:1.4;">已連接本機官方 agy CLI (agy.exe)，支援完整對話讀取、行動顯示、接續對話、編輯重送與執行中止。</div>
+                            <div id="agy-prompt-hint" style="font-size:11.5px; color:#94a3b8; line-height:1.4;">已連接本機官方 agy CLI (agy.exe)，支援自動偵測模型、附加檔案/貼上圖片、完整對話與行動顯示。</div>
                         </div>
                     </div>`;
                 const getScrollableTarget = (el) => el && el.closest('#agy-messages-box, #agy-usage-drawer, #agy-tasks-drawer, #agy-prompt-input');
@@ -3304,6 +3306,98 @@
             window.loadAgyConversations();
             window.refreshAgyRunningTasks();
             window.refreshAgyUsage();
+            window.refreshAgyModels();
+        };
+
+        window._agyPendingAttachments = [];
+        window._agySendingCount = 0;
+
+        window.addEventListener('beforeunload', (e) => {
+            if (window._agySendingCount > 0) {
+                e.preventDefault();
+                e.returnValue = '指令與附件仍在傳送至伺服器中，若現在離開可能會遺失送出內容。';
+                return e.returnValue;
+            }
+        });
+
+        window.refreshAgyModels = function() {
+            if (!window.socket || !window.socket.connected) return;
+            const sel = document.getElementById('agy-model-select');
+            if (!sel) return;
+            const prevVal = sel.value;
+            window.socket.emit('getAgyModels', (res) => {
+                if (!res || !res.success || !Array.isArray(res.models)) return;
+                sel.innerHTML = '<option value="">預設模型 (自動)</option>' +
+                    res.models.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label || m.id)}</option>`).join('');
+                if (prevVal && res.models.some(m => m.id === prevVal)) sel.value = prevVal;
+            });
+        };
+
+        window.renderAgyAttachments = function() {
+            const box = document.getElementById('agy-attach-preview');
+            if (!box) return;
+            const list = window._agyPendingAttachments || [];
+            if (list.length === 0) {
+                box.style.display = 'none';
+                box.innerHTML = '';
+                return;
+            }
+            box.style.display = 'flex';
+            box.innerHTML = list.map((att, idx) => {
+                const isImg = att.type && att.type.startsWith('image/');
+                const thumb = isImg
+                    ? `<img src="${att.dataUrl}" style="width:24px; height:24px; object-fit:cover; border-radius:4px;" />`
+                    : `<i class="fas fa-file-alt" style="color:#38bdf8;"></i>`;
+                return `<div style="display:inline-flex; align-items:center; gap:6px; background:#0f172a; border:1px solid #475569; border-radius:8px; padding:4px 8px; font-size:11.5px; color:#e2e8f0;">
+                    ${thumb}
+                    <span style="max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(att.name)}</span>
+                    <button type="button" onclick="removeAgyAttachment(${idx})" style="background:none; border:none; color:#f87171; cursor:pointer; font-weight:bold; padding:0 2px;">x</button>
+                </div>`;
+            }).join('');
+        };
+
+        window.removeAgyAttachment = function(idx) {
+            window._agyPendingAttachments.splice(idx, 1);
+            window.renderAgyAttachments();
+        };
+
+        window.handleAgyFilesSelected = function(fileList) {
+            if (!fileList || fileList.length === 0) return;
+            const hint = document.getElementById('agy-prompt-hint');
+            for (const file of Array.from(fileList)) {
+                if (window._agyPendingAttachments.length >= 6) {
+                    if (hint) { hint.style.color = '#fbbf24'; hint.textContent = '單次最多附加 6 個檔案。'; }
+                    break;
+                }
+                if (file.size > 15 * 1024 * 1024) {
+                    if (hint) { hint.style.color = '#f87171'; hint.textContent = `檔案 ${file.name} 超過 15MB 上限。`; }
+                    continue;
+                }
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    window._agyPendingAttachments.push({
+                        name: file.name || ('image_' + Date.now() + '.png'),
+                        type: file.type || 'application/octet-stream',
+                        dataUrl: ev.target.result
+                    });
+                    window.renderAgyAttachments();
+                };
+                reader.readAsDataURL(file);
+            }
+        };
+
+        window.handleAgyPaste = function(e) {
+            const items = (e.clipboardData && e.clipboardData.items) ? Array.from(e.clipboardData.items) : [];
+            const files = [];
+            for (const item of items) {
+                if (item.kind === 'file') {
+                    const f = item.getAsFile();
+                    if (f) files.push(f);
+                }
+            }
+            if (files.length > 0) {
+                window.handleAgyFilesSelected(files);
+            }
         };
 
         window.toggleAgyUsageDrawer = function() {
@@ -3350,16 +3444,26 @@
             window.socket.on('agyReply', (data) => {
                 const mbox = document.getElementById('agy-messages-box');
                 const mhint = document.getElementById('agy-prompt-hint');
+                const sel = document.getElementById('agy-conv-select');
+                const curConvId = sel ? sel.value : '';
+                const replyConvId = (data && data.convId) ? String(data.convId) : '';
+                const isSameConv = !replyConvId || !curConvId || replyConvId === curConvId;
                 if (mhint) {
-                    mhint.style.color = (data && data.code === 0) ? '#4ade80' : '#f87171';
-                    mhint.textContent = (data && data.code === 0) ? 'Antigravity (agy.exe) 執行完成！' : 'Antigravity (agy.exe) 執行結束（請查看回覆）';
+                    mhint.style.color = (data && data.code === 0) ? '#4ade80' : '#fbbf24';
+                    mhint.textContent = isSameConv
+                        ? ((data && data.code === 0) ? 'Antigravity (agy.exe) 執行完成！' : 'Antigravity (agy.exe) 執行結束（請查看回覆）')
+                        : '另一對話的 Antigravity 任務已完成，可切換至該對話或於「執行中 / 紀錄」查看。';
                 }
-                if (mbox && data && data.reply) {
-                    const rdiv = document.createElement('div');
-                    rdiv.style.cssText = 'flex-shrink:0; max-width:88%; min-width:0; box-sizing:border-box; padding:10px 14px; border-radius:10px; align-self:flex-start; background:#1e293b; border:1px solid #22c55e; text-align:left;';
-                    rdiv.innerHTML = `<div style="font-size:11px; color:#4ade80; margin-bottom:4px;">Antigravity 即時回覆</div><div style="font-size:13px; color:#f8fafc; white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere;">${escapeHtml(data.reply)}</div>`;
-                    mbox.appendChild(rdiv);
-                    mbox.scrollTop = mbox.scrollHeight;
+                if (isSameConv && mbox && data && data.reply) {
+                    const existing = data.id ? mbox.querySelector(`[data-agy-reply-id="${data.id}"]`) : null;
+                    if (!existing) {
+                        const rdiv = document.createElement('div');
+                        if (data.id) rdiv.setAttribute('data-agy-reply-id', data.id);
+                        rdiv.style.cssText = 'flex-shrink:0; max-width:88%; min-width:0; box-sizing:border-box; padding:10px 14px; border-radius:10px; align-self:flex-start; background:#1e293b; border:1px solid #22c55e; text-align:left;';
+                        rdiv.innerHTML = `<div style="font-size:11px; color:#4ade80; margin-bottom:4px;">Antigravity CLI 回覆</div><div style="font-size:13px; color:#f8fafc; white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere;">${escapeHtml(data.reply)}</div>`;
+                        mbox.appendChild(rdiv);
+                        mbox.scrollTop = mbox.scrollHeight;
+                    }
                 }
                 window.refreshAgyRunningTasks();
             });
@@ -3567,13 +3671,36 @@
                 window.socket.emit('getAgyRunningTasks', (tRes) => {
                     const curSel = document.getElementById('agy-conv-select');
                     if (curSel && curSel.value !== convId) return;
-                    if (tRes && tRes.success && Array.isArray(tRes.running)) {
-                        for (const t of tRes.running) {
-                            if (!t.convId || t.convId === convId) {
-                                const div = document.createElement('div');
-                                div.style.cssText = 'flex-shrink:0; max-width:88%; min-width:0; box-sizing:border-box; padding:10px 14px; border-radius:10px; align-self:flex-end; background:#0369a1; border:1px solid #38bdf8; text-align:left;';
-                                div.innerHTML = `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11px; color:#bae6fd; margin-bottom:4px;"><span>執行中 (PID: ${t.pid || '-'})</span><button onclick="cancelAgyTask('${escapeHtml(t.id)}')" style="background:#dc2626; color:#fff; border:none; border-radius:4px; padding:1px 6px; font-size:10.5px; cursor:pointer;">收回中止</button></div><div style="font-size:13px; color:#f8fafc; white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere;">${escapeHtml(t.text)}</div>`;
-                                box.appendChild(div);
+                    if (tRes && tRes.success) {
+                        const runningIds = new Set();
+                        if (Array.isArray(tRes.running)) {
+                            for (const t of tRes.running) {
+                                if (t.convId === convId) {
+                                    runningIds.add(t.id);
+                                    const div = document.createElement('div');
+                                    div.style.cssText = 'flex-shrink:0; max-width:88%; min-width:0; box-sizing:border-box; padding:10px 14px; border-radius:10px; align-self:flex-end; background:#0369a1; border:1px solid #38bdf8; text-align:left;';
+                                    div.innerHTML = `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11px; color:#bae6fd; margin-bottom:4px;"><span>執行中 (PID: ${t.pid || '-'})</span><button onclick="cancelAgyTask('${escapeHtml(t.id)}')" style="background:#dc2626; color:#fff; border:none; border-radius:4px; padding:1px 6px; font-size:10.5px; cursor:pointer;">收回中止</button></div><div style="font-size:13px; color:#f8fafc; white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere;">${escapeHtml(t.text)}</div>`;
+                                    box.appendChild(div);
+                                }
+                            }
+                        }
+                        if (Array.isArray(tRes.queue)) {
+                            const convQueue = tRes.queue.filter(q => q && q.convId === convId && !runningIds.has(q.id)).slice().reverse();
+                            for (const q of convQueue) {
+                                const userText = q.displayText || q.text || '';
+                                if (userText && !res.messages.some(m => m.role === 'user' && m.text === userText)) {
+                                    const udiv = document.createElement('div');
+                                    udiv.style.cssText = 'flex-shrink:0; max-width:88%; min-width:0; box-sizing:border-box; padding:10px 14px; border-radius:10px; align-self:flex-end; background:#1e3a8a; border:1px solid #3b82f6; text-align:left;';
+                                    udiv.innerHTML = `<div style="font-size:11px; color:#94a3b8; margin-bottom:4px;">CLI 送出指令 (${escapeHtml(q.status || 'done')})</div><div style="font-size:13px; color:#f8fafc; white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere;">${escapeHtml(userText)}</div>`;
+                                    box.appendChild(udiv);
+                                }
+                                if (q.reply && !box.querySelector(`[data-agy-reply-id="${q.id}"]`) && !res.messages.some(m => m.role === 'ai' && m.text === q.reply)) {
+                                    const rdiv = document.createElement('div');
+                                    rdiv.setAttribute('data-agy-reply-id', q.id);
+                                    rdiv.style.cssText = 'flex-shrink:0; max-width:88%; min-width:0; box-sizing:border-box; padding:10px 14px; border-radius:10px; align-self:flex-start; background:#1e293b; border:1px solid #22c55e; text-align:left;';
+                                    rdiv.innerHTML = `<div style="font-size:11px; color:#4ade80; margin-bottom:4px;">Antigravity CLI 回覆</div><div style="font-size:13px; color:#f8fafc; white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere;">${escapeHtml(q.reply)}</div>`;
+                                    box.appendChild(rdiv);
+                                }
                             }
                         }
                     }
@@ -3591,27 +3718,54 @@
             const modelSel = document.getElementById('agy-model-select');
             const resumeChk = document.getElementById('agy-resume-chk');
             const box = document.getElementById('agy-messages-box');
+            const progWrap = document.getElementById('agy-send-progress-wrap');
+            const progBar = document.getElementById('agy-send-progress-bar');
             const text = inp ? inp.value.trim() : '';
-            if (!text) return;
+            const attachments = (window._agyPendingAttachments || []).slice();
+            if (!text && attachments.length === 0) return;
             if (!window.socket || !window.socket.connected) {
                 if (hint) { hint.style.color = '#f87171'; hint.textContent = '尚未連線至伺服器，無法送出。'; }
                 return;
             }
             window.bindAgySocketEvents();
-            if (btn) { btn.disabled = true; btn.textContent = '送出中...'; }
+            window._agySendingCount = (window._agySendingCount || 0) + 1;
+            if (btn) { btn.disabled = true; btn.textContent = '傳送中...'; }
+            if (progWrap && progBar) {
+                progWrap.style.display = 'block';
+                progBar.style.background = '#38bdf8';
+                progBar.style.width = '45%';
+            }
+            if (hint) { hint.style.color = '#fbbf24'; hint.textContent = '正在傳送指令與附件至伺服器（確認收到前請勿關閉視窗）...'; }
+
             let settled = false;
+            const progTimer = setInterval(() => {
+                if (settled || !progBar) return;
+                const cur = parseFloat(progBar.style.width) || 45;
+                if (cur < 90) progBar.style.width = (cur + 8) + '%';
+            }, 300);
+
             const onDone = (ok, errMsg, resItem) => {
                 if (settled) return;
                 settled = true;
+                clearInterval(progTimer);
+                window._agySendingCount = Math.max(0, (window._agySendingCount || 1) - 1);
                 if (btn) { btn.disabled = false; btn.textContent = '送出執行'; }
+                if (progWrap && progBar) {
+                    progBar.style.width = '100%';
+                    progBar.style.background = ok ? '#22c55e' : '#ef4444';
+                    setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 1200);
+                }
                 if (ok) {
                     if (inp) inp.value = '';
-                    if (hint) { hint.style.color = '#38bdf8'; hint.textContent = '已送交本機 agy.exe 執行中，可在上方「執行中 / 紀錄」查看或收回中止...'; }
+                    window._agyPendingAttachments = [];
+                    window.renderAgyAttachments();
+                    if (hint) { hint.style.color = '#4ade80'; hint.textContent = '伺服器已收到並接續背景執行 agy.exe（現在可安全關閉或切換對話）。'; }
                     if (box) {
                         const tid = (resItem && resItem.id) ? resItem.id : '';
+                        const attTag = attachments.length > 0 ? `<div style="font-size:11px; color:#93c5fd; margin-bottom:4px;">已附帶 ${attachments.length} 個檔案</div>` : '';
                         const div = document.createElement('div');
                         div.style.cssText = 'flex-shrink:0; max-width:88%; min-width:0; box-sizing:border-box; padding:10px 14px; border-radius:10px; align-self:flex-end; background:#0369a1; border:1px solid #38bdf8; text-align:left;';
-                        div.innerHTML = `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11px; color:#bae6fd; margin-bottom:4px;"><span>已送出執行 (agy.exe)</span>${tid ? `<button onclick="cancelAgyTask('${escapeHtml(tid)}')" style="background:#dc2626; color:#fff; border:none; border-radius:4px; padding:1px 6px; font-size:10.5px; cursor:pointer;">收回中止</button>` : ''}</div><div style="font-size:13px; color:#f8fafc; white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere;">${escapeHtml(text)}</div>`;
+                        div.innerHTML = `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11px; color:#bae6fd; margin-bottom:4px;"><span>已送出執行 (agy.exe)</span>${tid ? `<button onclick="cancelAgyTask('${escapeHtml(tid)}')" style="background:#dc2626; color:#fff; border:none; border-radius:4px; padding:1px 6px; font-size:10.5px; cursor:pointer;">收回中止</button>` : ''}</div>${attTag}<div style="font-size:13px; color:#f8fafc; white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere;">${escapeHtml(text || '(僅附件)')}</div>`;
                         box.appendChild(div);
                         box.scrollTop = box.scrollHeight;
                     }
@@ -3624,16 +3778,14 @@
                 text,
                 convId: sel ? sel.value : '',
                 resume: Boolean(resumeChk && resumeChk.checked),
-                model: modelSel ? modelSel.value : ''
+                model: modelSel ? modelSel.value : '',
+                attachments
             };
-            const fallbackTimer = setTimeout(() => {
-                if (settled) return;
-                window.socket.emit('saveAppData', { appId: 'agy-prompt-queue', data: { lastPrompt: text, updatedAt: new Date().toISOString() }, projectName: 'Antigravity 提示詞待辦佇列' }, (res) => {
-                    onDone(Boolean(res && res.status === 'ok'), '請重啟伺服器以啟用新版指令事件');
-                });
-            }, 2500);
+            const timeoutTimer = setTimeout(() => {
+                onDone(false, '傳送逾時，請檢查網路或伺服器連線後重試');
+            }, 30000);
             window.socket.emit('submitAgyPrompt', payload, (res) => {
-                clearTimeout(fallbackTimer);
+                clearTimeout(timeoutTimer);
                 onDone(Boolean(res && res.success), res && res.msg, res && res.item);
             });
         };
