@@ -365,13 +365,22 @@
     <!-- ==================== 彈跳視窗 2：系統設定中心 ==================== -->
     <div id="modal-settings" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
         <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-            <div class="px-6 py-4 bg-slate-800 text-white flex justify-between items-center">
+            <div class="px-6 py-4 bg-slate-800 text-white flex flex-wrap justify-between items-center gap-3">
                 <h3 class="text-xl font-bold flex items-center">
                     <i class="fa-solid fa-sliders mr-2.5 text-indigo-400"></i>教室系統參數設定
                 </h3>
-                <button onclick="closeModal('modal-settings')" class="text-slate-300 hover:text-white p-1">
-                    <i class="fa-solid fa-xmark text-xl"></i>
-                </button>
+                <div class="flex items-center space-x-2">
+                    <button type="button" onclick="saveSettings()" class="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs sm:text-sm font-bold shadow-md transition-colors">
+                        <i class="fa-solid fa-floppy-disk mr-1.5"></i>儲存所有設定
+                    </button>
+                    <button onclick="closeModal('modal-settings')" class="text-slate-300 hover:text-white p-1.5">
+                        <i class="fa-solid fa-xmark text-xl"></i>
+                    </button>
+                </div>
+            </div>
+            <div id="settings-save-status-bar" class="px-6 py-2 bg-slate-100 border-b border-slate-200 text-xs font-bold text-slate-600 flex items-center justify-between">
+                <span id="settings-save-status-text"><i class="fa-solid fa-circle-info mr-1.5 text-slate-400"></i>目前顯示為已儲存之設定</span>
+                <span id="settings-cloud-target-text" class="text-slate-500"></span>
             </div>
 
             <div class="p-6 overflow-y-auto space-y-6 flex-grow">
@@ -417,7 +426,12 @@
                     </div>
                     <div>
                         <label class="block text-sm font-bold text-slate-700 mb-1">變更【管理員密碼】</label>
-                        <input type="text" id="set-admin-password" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none font-mono text-sm bg-white" placeholder="輸入新密碼">
+                        <div class="relative flex items-center">
+                            <input type="password" id="set-admin-password" oninput="markSettingsDirty()" autocomplete="new-password" class="w-full pl-3.5 pr-10 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none font-mono text-sm bg-white" placeholder="輸入新密碼">
+                            <button type="button" onclick="toggleAdminPwdVisibility()" title="顯示或隱藏密碼" class="absolute right-2.5 text-slate-400 hover:text-slate-600 p-1">
+                                <i id="set-admin-pwd-eye" class="fa-solid fa-eye"></i>
+                            </button>
+                        </div>
                     </div>
                     <div class="sm:col-span-2">
                         <label class="block text-sm font-bold text-slate-700 mb-1">頁尾【版權宣告】文字</label>
@@ -724,16 +738,35 @@
             });
         }
 
-        function saveConfigToCloud() {
+        function saveConfigToCloud(onComplete) {
             const appId = getActiveCloudAppId();
-            if (!appId || !cloudSocket || !cloudSocket.connected) return;
+            if (!appId) {
+                if (onComplete) onComplete({ ok: false, reason: 'not_logged_in' });
+                return;
+            }
+            if (!cloudSocket || !cloudSocket.connected) {
+                if (onComplete) onComplete({ ok: false, reason: 'offline' });
+                return;
+            }
+            let done = false;
+            const timer = setTimeout(() => {
+                if (done) return;
+                done = true;
+                if (onComplete) onComplete({ ok: false, reason: 'timeout' });
+            }, 5000);
             cloudSocket.emit('saveAppData', {
                 appId,
                 data: { config: appConfig, drawnStudents, updatedAt: new Date().toISOString() },
                 projectName: '智慧教室設定 (' + activeCloudAccount.displayName + ')'
             }, (res) => {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
                 if (res && res.status === 'ok') {
                     updateCloudStatusUI(`雲端已同步 (${activeCloudAccount.displayName})`, true);
+                    if (onComplete) onComplete({ ok: true });
+                } else {
+                    if (onComplete) onComplete({ ok: false, reason: 'server_error' });
                 }
             });
         }
@@ -780,9 +813,9 @@
             }
         }
 
-        function persistConfig() {
+        function persistConfig(onCloudDone) {
             localStorage.setItem('classroom_manager_config_v2', JSON.stringify(appConfig));
-            saveConfigToCloud();
+            saveConfigToCloud(onCloudDone);
         }
 
         function renderCopyright() {
@@ -925,37 +958,61 @@
                 labelHeader.innerHTML = `<span>${escapeHTML(teacher.name)}老師的專屬工具按鈕</span><span>${(teacher.buttons || []).length} 個項目</span>`;
                 buttonsSection.appendChild(labelHeader);
 
-                const btnGrid = document.createElement('div');
-                btnGrid.className = "grid grid-cols-1 sm:grid-cols-2 gap-2.5";
+                const buttonsListWrap = document.createElement('div');
+                buttonsListWrap.className = "space-y-3";
 
                 if (!teacher.buttons || teacher.buttons.length === 0) {
-                    btnGrid.innerHTML = `<div class="col-span-full text-xs text-slate-400 py-3 text-center bg-slate-50 rounded-xl">尚未設定專屬按鈕</div>`;
+                    buttonsListWrap.innerHTML = `<div class="text-xs text-slate-400 py-3 text-center bg-slate-50 rounded-xl">尚未設定專屬按鈕</div>`;
                 } else {
+                    const grouped = [];
+                    const groupMap = {};
                     teacher.buttons.forEach(btn => {
-                        const btnEl = document.createElement('button');
-                        btnEl.className = `px-4 py-3 rounded-xl border font-bold text-sm shadow-sm hover:shadow transition-all transform hover:-translate-y-0.5 active:scale-95 flex items-center justify-between ${theme.btnBg}`;
-                        btnEl.innerHTML = `
-                            <span class="truncate pr-2">${escapeHTML(btn.label)}</span>
-                            <i class="fa-solid fa-arrow-right text-xs opacity-60"></i>
-                        `;
-                        btnEl.onclick = () => executeCustomButtonAction(btn.action);
-                        btnGrid.appendChild(btnEl);
+                        const gName = (btn.group || '').trim();
+                        if (!groupMap[gName]) {
+                            groupMap[gName] = [];
+                            grouped.push({ name: gName, items: groupMap[gName] });
+                        }
+                        groupMap[gName].push(btn);
+                    });
+                    grouped.forEach(g => {
+                        if (g.name) {
+                            const gTitle = document.createElement('div');
+                            gTitle.className = "text-xs font-bold text-slate-500 border-l-4 border-indigo-400 pl-2 mt-1";
+                            gTitle.textContent = g.name;
+                            buttonsListWrap.appendChild(gTitle);
+                        }
+                        const btnGrid = document.createElement('div');
+                        btnGrid.className = "grid grid-cols-1 sm:grid-cols-2 gap-2.5";
+                        g.items.forEach(btn => {
+                            const btnEl = document.createElement('button');
+                            btnEl.className = `px-4 py-3 rounded-xl border font-bold text-sm shadow-sm hover:shadow transition-all transform hover:-translate-y-0.5 active:scale-95 flex items-center justify-between ${theme.btnBg}`;
+                            btnEl.innerHTML = `
+                                <span class="truncate pr-2">${escapeHTML(btn.label)}</span>
+                                <i class="fa-solid fa-arrow-right text-xs opacity-60"></i>
+                            `;
+                            btnEl.onclick = () => executeCustomButtonAction(btn.action, btn.type);
+                            btnGrid.appendChild(btnEl);
+                        });
+                        buttonsListWrap.appendChild(btnGrid);
                     });
                 }
 
-                buttonsSection.appendChild(btnGrid);
+                buttonsSection.appendChild(buttonsListWrap);
                 card.appendChild(headerSection);
                 card.appendChild(buttonsSection);
                 container.appendChild(card);
             });
         }
 
-        function executeCustomButtonAction(action) {
-            const act = action.trim();
-            if (act === 'lottery') switchTab('lottery');
-            else if (act === 'whiteboard') switchTab('whiteboard');
-            else if (act === 'login') switchTab('login');
-            else if (act.startsWith('http://') || act.startsWith('https://')) {
+        function executeCustomButtonAction(action, type) {
+            const act = (action || '').trim();
+            if (!act) {
+                showToast('此按鈕尚未設定目標網址或頁面', 'warning');
+                return;
+            }
+            if (act === 'home' || act === 'lottery' || act === 'whiteboard' || act === 'login') {
+                switchTab(act);
+            } else if (act.startsWith('http://') || act.startsWith('https://')) {
                 window.open(act, '_blank', 'noopener,noreferrer');
             } else {
                 window.open('https://' + act, '_blank', 'noopener,noreferrer');
@@ -1263,10 +1320,79 @@
             }
         }
 
+        function setSettingsSaveStatus(state, text) {
+            const bar = document.getElementById('settings-save-status-bar');
+            const textEl = document.getElementById('settings-save-status-text');
+            const targetEl = document.getElementById('settings-cloud-target-text');
+            if (targetEl) {
+                targetEl.textContent = activeCloudAccount
+                    ? `雲端目標：${activeCloudAccount.displayName} (${activeCloudAccount.mode === 'panda' ? 'Panda帳號' : '獨立帳號'})`
+                    : '雲端目標：未登入（僅儲存在本機瀏覽器）';
+            }
+            if (!bar || !textEl) return;
+            if (state === 'dirty') {
+                bar.className = 'px-6 py-2 bg-amber-50 border-b border-amber-200 text-xs font-bold text-amber-700 flex items-center justify-between';
+                textEl.innerHTML = `<i class="fa-solid fa-pen-to-square mr-1.5"></i>${escapeHTML(text || '有尚未儲存的變更')}`;
+            } else if (state === 'saving') {
+                bar.className = 'px-6 py-2 bg-blue-50 border-b border-blue-200 text-xs font-bold text-blue-700 flex items-center justify-between';
+                textEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1.5"></i>${escapeHTML(text || '正在儲存設定...')}`;
+            } else if (state === 'saved') {
+                bar.className = 'px-6 py-2 bg-emerald-50 border-b border-emerald-200 text-xs font-bold text-emerald-700 flex items-center justify-between';
+                textEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1.5"></i>${escapeHTML(text || '已儲存')}`;
+            } else if (state === 'warn') {
+                bar.className = 'px-6 py-2 bg-amber-50 border-b border-amber-200 text-xs font-bold text-amber-700 flex items-center justify-between';
+                textEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1.5"></i>${escapeHTML(text)}`;
+            } else {
+                bar.className = 'px-6 py-2 bg-slate-100 border-b border-slate-200 text-xs font-bold text-slate-600 flex items-center justify-between';
+                textEl.innerHTML = `<i class="fa-solid fa-circle-info mr-1.5 text-slate-400"></i>${escapeHTML(text || '目前顯示為已儲存之設定')}`;
+            }
+        }
+
+        function markSettingsDirty() {
+            setSettingsSaveStatus('dirty', '有尚未儲存的變更（請記得點擊「儲存所有設定」）');
+        }
+
+        function toggleAdminPwdVisibility() {
+            const inp = document.getElementById('set-admin-password');
+            const eye = document.getElementById('set-admin-pwd-eye');
+            if (!inp) return;
+            const isPwd = inp.type === 'password';
+            inp.type = isPwd ? 'text' : 'password';
+            if (eye) eye.className = isPwd ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+        }
+
+        function moveTeacherCard(btnEl, delta) {
+            const card = btnEl.closest('.teacher-setting-card');
+            if (!card || !card.parentElement) return;
+            if (delta < 0 && card.previousElementSibling) {
+                card.parentElement.insertBefore(card, card.previousElementSibling);
+                markSettingsDirty();
+            } else if (delta > 0 && card.nextElementSibling) {
+                card.parentElement.insertBefore(card.nextElementSibling, card);
+                markSettingsDirty();
+            }
+        }
+
+        function moveButtonRow(btnEl, delta) {
+            const row = btnEl.closest('.t-btn-row');
+            if (!row || !row.parentElement) return;
+            if (delta < 0 && row.previousElementSibling) {
+                row.parentElement.insertBefore(row, row.previousElementSibling);
+                markSettingsDirty();
+            } else if (delta > 0 && row.nextElementSibling) {
+                row.parentElement.insertBefore(row.nextElementSibling, row);
+                markSettingsDirty();
+            }
+        }
+
         function openSettingsModal() {
             document.getElementById('set-total-students').value = appConfig.totalStudents;
             document.getElementById('set-school-domain').value = appConfig.schoolDomain;
-            document.getElementById('set-admin-password').value = appConfig.adminPassword;
+            const pwdInp = document.getElementById('set-admin-password');
+            pwdInp.type = 'password';
+            pwdInp.value = appConfig.adminPassword;
+            const eye = document.getElementById('set-admin-pwd-eye');
+            if (eye) eye.className = 'fa-solid fa-eye';
             document.getElementById('set-copyright-text').value = appConfig.copyrightText || DEFAULT_CONFIG.copyrightText;
 
             const teachersListContainer = document.getElementById('settings-teachers-list');
@@ -1279,19 +1405,24 @@
             document.getElementById('set-total-students').oninput = (e) => {
                 const val = parseInt(e.target.value) || 1;
                 renderSettingsAbsentGrid(Math.min(Math.max(val, 1), 100));
+                markSettingsDirty();
             };
+            document.getElementById('set-school-domain').oninput = markSettingsDirty;
+            document.getElementById('set-copyright-text').oninput = markSettingsDirty;
 
+            setSettingsSaveStatus('clean', '目前顯示為已儲存之設定');
             document.getElementById('modal-settings').classList.remove('hidden');
         }
 
         function addTeacherSettingCard(teacherData = null) {
+            const isNew = !teacherData;
             const t = teacherData || {
                 id: 't_' + Date.now() + Math.random().toString(36).substr(2, 4),
                 name: '',
                 subject: '',
                 gender: 'male',
                 color: 'indigo',
-                buttons: [{ label: '課堂抽籤', action: 'lottery' }]
+                buttons: [{ label: '課堂抽籤', action: 'lottery', group: '' }]
             };
 
             const container = document.getElementById('settings-teachers-list');
@@ -1300,25 +1431,29 @@
             card.dataset.teacherId = t.id;
 
             card.innerHTML = `
-                <div class="flex justify-between items-center border-b border-slate-100 pb-2">
+                <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-2">
                     <span class="text-xs font-bold text-indigo-600 uppercase tracking-wider"><i class="fa-solid fa-chalkboard-user mr-1"></i>教師資料與專屬按鈕</span>
-                    <button type="button" onclick="this.closest('.teacher-setting-card').remove()" class="text-xs text-rose-500 hover:bg-rose-50 px-2 py-1 rounded-lg font-medium">
-                        <i class="fa-solid fa-trash-can mr-1"></i>移除此老師
-                    </button>
+                    <div class="flex items-center space-x-1.5">
+                        <button type="button" onclick="moveTeacherCard(this, -1)" title="上移老師" class="text-xs text-slate-600 hover:bg-slate-100 px-2 py-1 rounded-lg border border-slate-200"><i class="fa-solid fa-arrow-up"></i></button>
+                        <button type="button" onclick="moveTeacherCard(this, 1)" title="下移老師" class="text-xs text-slate-600 hover:bg-slate-100 px-2 py-1 rounded-lg border border-slate-200"><i class="fa-solid fa-arrow-down"></i></button>
+                        <button type="button" onclick="this.closest('.teacher-setting-card').remove(); markSettingsDirty();" class="text-xs text-rose-500 hover:bg-rose-50 px-2 py-1 rounded-lg font-medium">
+                            <i class="fa-solid fa-trash-can mr-1"></i>移除此老師
+                        </button>
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div>
                         <label class="block text-xs font-bold text-slate-600 mb-1">教師姓名【**】</label>
-                        <input type="text" placeholder="例如：王大明" value="${escapeHTML(t.name)}" class="t-name-input w-full px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-indigo-500">
+                        <input type="text" oninput="markSettingsDirty()" placeholder="例如：王大明" value="${escapeHTML(t.name)}" class="t-name-input w-full px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-indigo-500">
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-600 mb-1">任教科目</label>
-                        <input type="text" placeholder="例如：數學科 / 導師" value="${escapeHTML(t.subject)}" class="t-subject-input w-full px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-indigo-500">
+                        <input type="text" oninput="markSettingsDirty()" placeholder="例如：數學科 / 導師" value="${escapeHTML(t.subject)}" class="t-subject-input w-full px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-indigo-500">
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-600 mb-1">圖像性別</label>
-                        <select class="t-gender-input w-full px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none bg-slate-50">
+                        <select onchange="markSettingsDirty()" class="t-gender-input w-full px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none bg-slate-50">
                             <option value="male" ${t.gender === 'male' ? 'selected' : ''}>男老師</option>
                             <option value="female" ${t.gender === 'female' ? 'selected' : ''}>女老師</option>
                             <option value="neutral" ${t.gender === 'neutral' ? 'selected' : ''}>中性 / Q版</option>
@@ -1326,7 +1461,7 @@
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-600 mb-1">卡片主題顏色</label>
-                        <select class="t-color-input w-full px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none bg-slate-50">
+                        <select onchange="markSettingsDirty()" class="t-color-input w-full px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none bg-slate-50">
                             <option value="indigo" ${t.color === 'indigo' ? 'selected' : ''}>靛藍色 (Indigo)</option>
                             <option value="emerald" ${t.color === 'emerald' ? 'selected' : ''}>翠綠色 (Emerald)</option>
                             <option value="rose" ${t.color === 'rose' ? 'selected' : ''}>玫瑰粉 (Rose)</option>
@@ -1339,8 +1474,8 @@
 
                 <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/80 space-y-2">
                     <div class="flex justify-between items-center">
-                        <span class="text-xs font-bold text-slate-600">此老師圖像內的【專屬按鈕】</span>
-                        <button type="button" onclick="addTeacherButtonRow(this.parentElement.nextElementSibling)" class="px-2.5 py-1 rounded-lg bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-xs font-bold transition-colors">
+                        <span class="text-xs font-bold text-slate-600">此老師圖像內的【專屬按鈕】（可分組與排序，網址空白亦可保存）</span>
+                        <button type="button" onclick="addTeacherButtonRow(this.parentElement.nextElementSibling); markSettingsDirty();" class="px-2.5 py-1 rounded-lg bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-xs font-bold transition-colors">
                             <i class="fa-solid fa-plus mr-1"></i>新增按鈕
                         </button>
                     </div>
@@ -1351,15 +1486,45 @@
             const btnContainer = card.querySelector('.t-buttons-container');
             (t.buttons || []).forEach(btn => addTeacherButtonRow(btnContainer, btn));
             container.appendChild(card);
+            if (isNew) markSettingsDirty();
         }
 
-        function addTeacherButtonRow(containerEl, btnData = { label: '', action: '' }) {
+        function onBtnTypeChanged(selEl) {
+            const row = selEl.closest('.t-btn-row');
+            if (!row) return;
+            const pageSel = row.querySelector('.btn-page-select');
+            const urlInp = row.querySelector('.btn-url-input');
+            const isPage = selEl.value === 'page';
+            if (pageSel) pageSel.classList.toggle('hidden', !isPage);
+            if (urlInp) urlInp.classList.toggle('hidden', isPage);
+            markSettingsDirty();
+        }
+
+        function addTeacherButtonRow(containerEl, btnData = { label: '', action: '', group: '' }) {
+            const act = (btnData.action || '').trim();
+            const isPageAction = ['home', 'lottery', 'whiteboard', 'login'].includes(act) || btnData.type === 'page';
+            const selectedPage = ['home', 'lottery', 'whiteboard', 'login'].includes(act) ? act : 'lottery';
             const row = document.createElement('div');
-            row.className = 't-btn-row flex flex-wrap sm:flex-nowrap items-center gap-2';
+            row.className = 't-btn-row flex flex-wrap lg:flex-nowrap items-center gap-1.5 bg-white p-2 rounded-xl border border-slate-200';
             row.innerHTML = `
-                <input type="text" placeholder="按鈕名稱 (如：課堂抽籤)" value="${escapeHTML(btnData.label)}" class="btn-label-input w-full sm:w-2/5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs outline-none focus:border-indigo-500">
-                <input type="text" placeholder="網址或指令 (lottery / whiteboard / login)" value="${escapeHTML(btnData.action)}" class="btn-action-input w-full sm:w-3/5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono outline-none focus:border-indigo-500">
-                <button type="button" onclick="this.parentElement.remove()" class="p-1.5 text-rose-500 hover:bg-rose-100 rounded-lg flex-shrink-0" title="刪除此按鈕">
+                <div class="flex items-center gap-1 flex-shrink-0">
+                    <button type="button" onclick="moveButtonRow(this, -1)" title="上移按鈕" class="p-1 text-slate-500 hover:bg-slate-100 rounded border border-slate-200 text-xs"><i class="fa-solid fa-arrow-up"></i></button>
+                    <button type="button" onclick="moveButtonRow(this, 1)" title="下移按鈕" class="p-1 text-slate-500 hover:bg-slate-100 rounded border border-slate-200 text-xs"><i class="fa-solid fa-arrow-down"></i></button>
+                </div>
+                <input type="text" oninput="markSettingsDirty()" placeholder="分組 (可空)" value="${escapeHTML(btnData.group || '')}" class="btn-group-input w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs outline-none focus:border-indigo-500">
+                <input type="text" oninput="markSettingsDirty()" placeholder="按鈕名稱 (如：課堂抽籤)" value="${escapeHTML(btnData.label || '')}" class="btn-label-input flex-1 min-w-[110px] px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs outline-none focus:border-indigo-500">
+                <select onchange="onBtnTypeChanged(this)" class="btn-type-select px-2 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs font-bold text-slate-700 outline-none">
+                    <option value="page" ${isPageAction ? 'selected' : ''}>切換頁面</option>
+                    <option value="url" ${!isPageAction ? 'selected' : ''}>外部網站</option>
+                </select>
+                <select onchange="markSettingsDirty()" class="btn-page-select ${isPageAction ? '' : 'hidden'} flex-1 min-w-[130px] px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs outline-none focus:border-indigo-500">
+                    <option value="home" ${selectedPage === 'home' ? 'selected' : ''}>首頁 (home)</option>
+                    <option value="lottery" ${selectedPage === 'lottery' ? 'selected' : ''}>幸運抽籤 (lottery)</option>
+                    <option value="whiteboard" ${selectedPage === 'whiteboard' ? 'selected' : ''}>互動白板 (whiteboard)</option>
+                    <option value="login" ${selectedPage === 'login' ? 'selected' : ''}>登入中心 (login)</option>
+                </select>
+                <input type="text" oninput="markSettingsDirty()" placeholder="外部網址 (空白亦可保存)" value="${!isPageAction ? escapeHTML(act) : ''}" class="btn-url-input ${!isPageAction ? '' : 'hidden'} flex-1 min-w-[140px] px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono outline-none focus:border-indigo-500">
+                <button type="button" onclick="this.closest('.t-btn-row').remove(); markSettingsDirty();" class="p-1.5 text-rose-500 hover:bg-rose-100 rounded-lg flex-shrink-0" title="刪除此按鈕">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             `;
@@ -1380,6 +1545,7 @@
                     if (idx > -1) tempAbsentStudents.splice(idx, 1);
                     else tempAbsentStudents.push(i);
                     renderSettingsAbsentGrid(count);
+                    markSettingsDirty();
                 };
                 grid.appendChild(btn);
             }
@@ -1389,6 +1555,7 @@
             tempAbsentStudents = [];
             const count = parseInt(document.getElementById('set-total-students').value) || appConfig.totalStudents;
             renderSettingsAbsentGrid(count);
+            markSettingsDirty();
         }
 
         function saveSettings() {
@@ -1413,8 +1580,14 @@
                     const teacherButtons = [];
                     card.querySelectorAll('.t-btn-row').forEach(row => {
                         const label = row.querySelector('.btn-label-input').value.trim();
-                        const action = row.querySelector('.btn-action-input').value.trim();
-                        if (label && action) teacherButtons.push({ label, action });
+                        const group = (row.querySelector('.btn-group-input')?.value || '').trim();
+                        const type = row.querySelector('.btn-type-select')?.value || 'url';
+                        const action = type === 'page'
+                            ? (row.querySelector('.btn-page-select')?.value || 'lottery')
+                            : (row.querySelector('.btn-url-input')?.value || '').trim();
+                        if (label) {
+                            teacherButtons.push({ label, action, group, type });
+                        }
                     });
 
                     newTeachers.push({
@@ -1432,13 +1605,24 @@
             appConfig.copyrightText = newCopyright;
             drawnStudents = drawnStudents.filter(num => num <= newTotal);
 
-            persistConfig();
+            setSettingsSaveStatus('saving', '正在儲存至本機與雲端...');
+            persistConfig((cloudRes) => {
+                const nowStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+                if (cloudRes && cloudRes.ok) {
+                    setSettingsSaveStatus('saved', `已成功儲存至本機與雲端 (${nowStr})`);
+                    showToast('已成功儲存至本機與雲端！', 'success');
+                } else if (cloudRes && cloudRes.reason === 'not_logged_in') {
+                    setSettingsSaveStatus('saved', `已儲存至本機 (${nowStr}，未登入雲端)`);
+                    showToast('已儲存至本機（未登入帳號，尚未同步至雲端）', 'info');
+                } else {
+                    setSettingsSaveStatus('warn', `已儲存至本機，但雲端同步失敗 (${cloudRes?.reason || '連線異常'})`);
+                    showToast('已儲存至本機，但雲端同步失敗，請檢查連線！', 'warning');
+                }
+            });
             renderHome();
             renderCopyright();
             renderLotteryGrid();
             updateLoginCenterUI();
-            closeModal('modal-settings');
-            showToast("系統設定已成功儲存並套用！", "success");
         }
 
         function resetToDefaultSettings() {
