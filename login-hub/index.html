@@ -2181,12 +2181,17 @@
         const urlParams = new URLSearchParams(window.location.search);
 
         const rawRedirect = urlParams.get('from') || urlParams.get('redirect') || urlParams.get('returnUrl') || "";
+        if (rawRedirect) {
+            try { sessionStorage.setItem('login_hub_redirect_url', rawRedirect); } catch(e) {}
+        }
 
-        const safeReferrer = (document.referrer && !document.referrer.includes('/login-hub')) ? document.referrer : "";
+        const safeReferrer = (document.referrer && !document.referrer.includes('/login-hub') && !document.referrer.includes('accounts.google.com')) ? document.referrer : "";
+        let storedRedirect = "";
+        try { storedRedirect = sessionStorage.getItem('login_hub_redirect_url') || ""; } catch(e) {}
 
-        const redirectUrl = rawRedirect || safeReferrer;
+        const redirectUrl = rawRedirect || storedRedirect || safeReferrer;
 
-        const requireLogin = urlParams.get('require') === '1' || urlParams.get('require') === 'true' || !!rawRedirect;
+        const requireLogin = urlParams.get('require') === '1' || urlParams.get('require') === 'true' || !!redirectUrl;
 
 
 
@@ -3906,6 +3911,7 @@ avatar: window.currentRegAvatarBase64 || ''
             const nickname = (currentUserData && currentUserData.nickname) || localStorage.getItem('sso_nickname') || localStorage.getItem('panda_nickname') || user;
             const avatar = (currentUserData && currentUserData.avatar) || localStorage.getItem('sso_avatar') || localStorage.getItem('panda_avatar') || '';
             const targetUrl = redirectUrl || '../index.html';
+            try { sessionStorage.removeItem('login_hub_redirect_url'); } catch(e) {}
             if (socket && socket.connected) socket.emit('clientAction', { action: '操作', details: '點擊 進入系統 返回本站' });
             try {
                 const target = new URL(targetUrl, window.location.href);
