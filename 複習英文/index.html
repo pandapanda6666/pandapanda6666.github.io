@@ -1180,7 +1180,8 @@
             <span class="material-symbols-outlined" style="vertical-align: middle; font-size: 18px;">history</span> 歷史版本：
             <select onchange="if(this.value) window.location.href='?v='+this.value" style="padding: 4px 8px; border-radius: 5px; background: #34495e; color: white; border: 1px solid #7f8c8d; font-size: 13px;">
                 <option value="">選擇版本...</option>
-                <option value="44">版本 44 (最新)</option>
+                <option value="45">版本 45 (最新)</option>
+                <option value="44">版本 44</option>
                 <option value="43">版本 43</option>
                 <option value="42">版本 42</option>
                 <option value="41">版本 41</option>
@@ -1542,8 +1543,8 @@
                     <span class="material-symbols-outlined">info</span> 測驗規則說明：
                 </div>
                 • 整張考卷一次列出所有題目，請仔細聆聽聽力廣播，填寫每題的<strong>英文單字、詞性與中文意思</strong>。<br>
-                • 系統將依序播放聽力廣播，<strong>每題朗讀兩遍</strong>（兩遍間隔 2 秒）。<br>
-                • 兩遍朗讀完畢後，間隔 3.5 秒即自動進入下一題廣播。<br>
+                • 系統將依序播放聽力廣播，<strong>每題朗讀兩遍</strong>（兩遍間隔 3.5 秒）。<br>
+                • 兩遍朗讀完畢後，預留 <strong>6.5 秒</strong> 作答緩衝再進入下一題廣播。<br>
                 • <strong>正式模擬考不可暫停</strong>；全部題目廣播完畢後，可選擇任意單題「再聽一遍」（<strong>全卷加總限重聽 3 次</strong>）。<br>
                 • <strong>有總時間限制</strong>，時間倒數結束將自動交卷！
             </div>
@@ -1553,8 +1554,8 @@
                 <label style="font-weight: bold; color: #e0e0e0; font-size: 1.1em;">測驗題數：</label>
                 <select id="examQuestionCountSelect" style="padding: 8px 15px; font-size: 1em; border-radius: 8px; background: #333; color: white; border: 1px solid #666;">
                     <option value="random">隨機抽選 (10 題或 15 題)</option>
-                    <option value="10">固定 10 題 (限時 3 分鐘)</option>
-                    <option value="15">固定 15 題 (限時 4.5 分鐘)</option>
+                    <option value="10">固定 10 題 (限時 6 分鐘)</option>
+                    <option value="15">固定 15 題 (限時 9 分鐘)</option>
                 </select>
             </div>
 
@@ -1580,8 +1581,11 @@
                     </div>
                 </div>
 
-                <!-- 倒數計時與交卷 -->
-                <div style="display: flex; align-items: center; gap: 15px;">
+                <!-- 鍵盤切換、倒數計時與交卷 -->
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <button type="button" id="btnExamKbMode" onclick="toggleExamNativeInput()" style="background: #37474f; color: #80deea; border: 1px solid #546e7a; font-weight: bold; font-size: 0.9em; padding: 7px 12px; border-radius: 8px; cursor: pointer; margin: 0; display: inline-flex; align-items: center; gap: 5px;">
+                        <span class="material-symbols-outlined" style="font-size: 17px;">keyboard</span> <span>鍵盤：網頁虛擬</span>
+                    </button>
                     <div id="examTimerDisplay" style="font-size: 1.6em; font-weight: bold; color: #4CAF50; display: flex; align-items: center; gap: 4px;">
                         <span class="material-symbols-outlined" style="font-size: 1.2em;">timer</span> <span id="examTimerText">03:00</span>
                     </div>
@@ -1647,6 +1651,8 @@
                 <button type="button" class="exam-vk-key" onclick="handleExamVkKey('b')">B</button>
                 <button type="button" class="exam-vk-key" onclick="handleExamVkKey('n')">N</button>
                 <button type="button" class="exam-vk-key" onclick="handleExamVkKey('m')">M</button>
+                <button type="button" class="exam-vk-key exam-vk-key-special" onclick="handleExamVkKey('ArrowLeft')" title="左移游標">&lt;</button>
+                <button type="button" class="exam-vk-key exam-vk-key-special" onclick="handleExamVkKey('ArrowRight')" title="右移游標">&gt;</button>
                 <button type="button" class="exam-vk-key exam-vk-key-special" onclick="handleExamVkKey('-')">-</button>
                 <button type="button" class="exam-vk-key exam-vk-key-special" onclick="handleExamVkKey(' ')">空白</button>
                 <button type="button" class="exam-vk-key exam-vk-key-clear" onclick="handleExamVkKey('Backspace')">退格</button>
@@ -4772,6 +4778,7 @@
         let examBroadcastFinished = false;
         let examReplayRemaining = 3;
         let isExamReplaying = false;
+        let useNativeExamKeyboard = false;
 
         function isMobileOrTouch() {
             return ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.innerWidth <= 1024);
@@ -4832,10 +4839,10 @@
             let shuffled = [...words].sort(() => 0.5 - Math.random());
             examQuestions = shuffled.slice(0, targetCount);
 
-            // 計算總限時
-            if (targetCount === 10) examTotalSeconds = 180;
-            else if (targetCount === 15) examTotalSeconds = 270;
-            else examTotalSeconds = Math.max(60, targetCount * 18);
+            // 計算總限時 (每題預留 35~36 秒充裕時間)
+            if (targetCount === 10) examTotalSeconds = 360;
+            else if (targetCount === 15) examTotalSeconds = 540;
+            else examTotalSeconds = Math.max(120, targetCount * 35);
 
             examRemainingSeconds = examTotalSeconds;
             examStartTime = Date.now();
@@ -4859,6 +4866,8 @@
             paperList.style.paddingBottom = '280px'; // 預留鍵盤空間防遮擋
 
             const isMobile = isMobileOrTouch();
+            useNativeExamKeyboard = !isMobile;
+            updateExamKbModeButtonUI();
 
             examQuestions.forEach((q, idx) => {
                 const itemDiv = document.createElement('div');
@@ -4868,9 +4877,8 @@
                 itemDiv.style.alignItems = 'stretch';
                 itemDiv.style.gap = '10px';
 
-                // 行動裝置加上 inputmode="none" 徹底防止系統鍵盤自動選字
-                const inputModeAttr = isMobile ? 'inputmode="none"' : '';
-                const placeholderText = isMobile ? '點擊使用虛擬鍵盤' : '例如：apple';
+                const inputModeAttr = useNativeExamKeyboard ? 'inputmode="latin"' : 'inputmode="none"';
+                const placeholderText = useNativeExamKeyboard ? '請輸入英文單字' : '點擊使用虛擬鍵盤';
 
                 itemDiv.innerHTML = `
                     <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
@@ -4894,11 +4902,11 @@
                                     <span class="material-symbols-outlined" style="font-size: 16px;">keyboard</span> 虛擬鍵盤
                                 </button>
                             </div>
-                            <input type="text" class="exam-input exam-field exam-word-input" id="examInput_word_${idx}" data-idx="${idx}" data-type="word" placeholder="${placeholderText}" ${inputModeAttr} autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="width: 100%; box-sizing: border-box; margin: 0;">
+                            <input type="text" lang="en" class="exam-input exam-field exam-word-input" id="examInput_word_${idx}" data-idx="${idx}" data-type="word" placeholder="${placeholderText}" ${inputModeAttr} autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="width: 100%; box-sizing: border-box; margin: 0; ime-mode: disabled;">
                         </div>
                         <div style="flex: 1.2; min-width: 100px; max-width: 145px;">
                             <label style="display: block; font-size: 0.85em; color: #bbb; margin-bottom: 3px; text-align: left;">詞性：</label>
-                            <input type="text" class="exam-input exam-field" id="examInput_pos_${idx}" data-idx="${idx}" data-type="pos" placeholder="如 n., v." autocomplete="off" autocapitalize="none" spellcheck="false" style="width: 100%; box-sizing: border-box; margin: 0;">
+                            <input type="text" lang="en" inputmode="latin" class="exam-input exam-field" id="examInput_pos_${idx}" data-idx="${idx}" data-type="pos" placeholder="如 n., v." autocomplete="off" autocapitalize="none" spellcheck="false" style="width: 100%; box-sizing: border-box; margin: 0; ime-mode: disabled;">
                             <div style="margin-top: 4px; display: flex; flex-wrap: wrap; gap: 2px;">
                                 <span class="pos-chip" onclick="setExamPos(${idx}, 'n.')">n.</span>
                                 <span class="pos-chip" onclick="setExamPos(${idx}, 'v.')">v.</span>
@@ -4908,29 +4916,38 @@
                         </div>
                         <div style="flex: 2; min-width: 140px;">
                             <label style="display: block; font-size: 0.85em; color: #bbb; margin-bottom: 3px; text-align: left;">中文意思：</label>
-                            <input type="text" class="exam-input exam-field" id="examInput_trans_${idx}" data-idx="${idx}" data-type="trans" placeholder="例如：蘋果" autocomplete="off" autocapitalize="none" spellcheck="false" style="width: 100%; box-sizing: border-box; margin: 0;">
+                            <input type="text" lang="zh-TW" inputmode="text" class="exam-input exam-field exam-trans-input" id="examInput_trans_${idx}" data-idx="${idx}" data-type="trans" placeholder="例如：蘋果" autocomplete="off" autocapitalize="none" spellcheck="false" style="width: 100%; box-sizing: border-box; margin: 0; ime-mode: active;">
                         </div>
                     </div>
                 `;
                 paperList.appendChild(itemDiv);
             });
 
-            // 綁定英文輸入框點擊聚焦開啟虛擬鍵盤與防全中文機制
+            // 綁定英文輸入框事件 (保持所選鍵盤模式、同步游標位置、防全中文機制)
             paperList.querySelectorAll('.exam-word-input').forEach(inp => {
                 const idx = parseInt(inp.dataset.idx);
-                inp.addEventListener('click', () => openExamVkFor(idx));
-                inp.addEventListener('focus', () => openExamVkFor(idx));
-                inp.addEventListener('input', function() {
-                    const label = document.getElementById('examVkTargetLabel');
-                    if (label && activeExamWordInputIdx === idx) {
-                        label.innerHTML = `<span class="material-symbols-outlined" style="font-size: 16px; color:#ffb74d;">edit</span> 第 ${idx + 1} 題 英文：<strong style="color: #64b5f6; font-size: 1.15em;">${escapeHtml(this.value) || '(未填)'}</strong>`;
-                    }
+                inp.addEventListener('click', () => {
+                    onExamWordInputFocused(idx);
+                    updateExamVkTargetLabel(idx);
                 });
+                inp.addEventListener('focus', () => {
+                    onExamWordInputFocused(idx);
+                    updateExamVkTargetLabel(idx);
+                });
+                inp.addEventListener('keyup', () => updateExamVkTargetLabel(idx));
+                inp.addEventListener('input', () => updateExamVkTargetLabel(idx));
                 inp.addEventListener('blur', function() {
                     const val = this.value.trim();
                     if (val && /[\u4e00-\u9fa5]/.test(val)) {
                         showCustomToast(`第 ${idx + 1} 題英文欄位包含中文字元，交卷時需為英文！`);
                     }
+                });
+            });
+
+            // 綁定中文與詞性輸入框聚焦時自動收起網頁虛擬鍵盤，讓系統輸入法順暢切換中英文
+            paperList.querySelectorAll('.exam-trans-input, [data-type="pos"]').forEach(inp => {
+                inp.addEventListener('focus', () => {
+                    closeExamVirtualKeyboard();
                 });
             });
 
@@ -4960,11 +4977,11 @@
                 });
             });
 
-            // 預設開啟第一題
+            // 預設聚焦第一題 (依鍵盤模式決定是否開啟虛擬鍵盤)
             setTimeout(() => {
-                openExamVkFor(0);
+                onExamWordInputFocused(0);
                 const firstInput = document.getElementById('examInput_word_0');
-                if (firstInput && !isMobile) firstInput.focus();
+                if (firstInput && useNativeExamKeyboard) firstInput.focus();
             }, 300);
 
             // 啟動倒數計時
@@ -4986,21 +5003,64 @@
             scheduleNextExamBroadcast();
         }
 
-        // 模擬考虛擬鍵盤控制邏輯
-        function openExamVkFor(idx) {
-            activeExamWordInputIdx = idx;
-            const inp = document.getElementById(`examInput_word_${idx}`);
-            const label = document.getElementById('examVkTargetLabel');
-            if (label) {
-                let curVal = inp ? inp.value : '';
-                label.innerHTML = `<span class="material-symbols-outlined" style="font-size: 16px; color:#ffb74d;">edit</span> 第 ${idx + 1} 題 英文：<strong style="color: #64b5f6; font-size: 1.15em;">${curVal || '(未填)'}</strong>`;
+        // 模擬考虛擬鍵盤控制邏輯 (支援游標左右移動、全局鍵盤模式記憶)
+        function updateExamKbModeButtonUI() {
+            const btn = document.getElementById('btnExamKbMode');
+            if (!btn) return;
+            if (useNativeExamKeyboard) {
+                btn.style.background = '#1b5e20';
+                btn.style.color = '#a5d6a7';
+                btn.style.borderColor = '#4caf50';
+                btn.innerHTML = '<span class="material-symbols-outlined" style="font-size: 17px;">keyboard</span> <span>鍵盤：系統鍵盤</span>';
+            } else {
+                btn.style.background = '#37474f';
+                btn.style.color = '#80deea';
+                btn.style.borderColor = '#546e7a';
+                btn.innerHTML = '<span class="material-symbols-outlined" style="font-size: 17px;">keyboard</span> <span>鍵盤：網頁虛擬</span>';
             }
-            const vk = document.getElementById('examVirtualKeyboard');
-            if (vk) vk.style.display = 'flex';
+        }
 
+        function updateExamVkTargetLabel(idx) {
+            const label = document.getElementById('examVkTargetLabel');
+            const inp = document.getElementById(`examInput_word_${idx}`);
+            if (!label || !inp) return;
+            const val = inp.value || '';
+            const pos = (typeof inp.selectionStart === 'number') ? inp.selectionStart : val.length;
+            const before = escapeHtml(val.slice(0, pos));
+            const after = escapeHtml(val.slice(pos));
+            const displayHtml = val
+                ? `${before}<span style="color:#ffb74d; font-weight:bold;">|</span>${after}`
+                : '<span style="color:#ffb74d; font-weight:bold;">|</span> <span style="color:#888; font-weight:normal;">(未填)</span>';
+            label.innerHTML = `<span class="material-symbols-outlined" style="font-size: 16px; color:#ffb74d;">edit</span> 第 ${idx + 1} 題 英文：<strong style="color: #64b5f6; font-size: 1.15em; letter-spacing: 0.5px;">${displayHtml}</strong>`;
+        }
+
+        // 點擊/聚焦英文欄位時呼叫：僅在網頁虛擬鍵盤模式下才展開虛擬鍵盤，若已切換為系統鍵盤則絕不搶回
+        function onExamWordInputFocused(idx) {
+            activeExamWordInputIdx = idx;
+            updateExamVkTargetLabel(idx);
+            const inp = document.getElementById(`examInput_word_${idx}`);
+            if (!useNativeExamKeyboard) {
+                const vk = document.getElementById('examVirtualKeyboard');
+                if (vk) vk.style.display = 'flex';
+            } else {
+                closeExamVirtualKeyboard();
+            }
             if (inp) {
                 inp.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }
+        }
+
+        // 由題目上的「虛擬鍵盤」按鈕顯式點擊：強制切換回網頁虛擬鍵盤並開啟
+        function openExamVkFor(idx) {
+            if (useNativeExamKeyboard) {
+                useNativeExamKeyboard = false;
+                document.querySelectorAll('.exam-word-input').forEach(el => {
+                    el.setAttribute('inputmode', 'none');
+                    el.placeholder = '點擊使用虛擬鍵盤';
+                });
+                updateExamKbModeButtonUI();
+            }
+            onExamWordInputFocused(idx);
         }
 
         function handleExamVkKey(key) {
@@ -5008,25 +5068,45 @@
             const inp = document.getElementById(`examInput_word_${activeExamWordInputIdx}`);
             if (!inp) return;
 
-            if (key === 'Backspace') {
-                inp.value = inp.value.slice(0, -1);
+            let val = inp.value || '';
+            let start = (typeof inp.selectionStart === 'number') ? inp.selectionStart : val.length;
+            let end = (typeof inp.selectionEnd === 'number') ? inp.selectionEnd : val.length;
+            let newPos = start;
+
+            if (key === 'ArrowLeft') {
+                newPos = Math.max(0, start - 1);
+                try { inp.setSelectionRange(newPos, newPos); } catch(e) {}
+            } else if (key === 'ArrowRight') {
+                newPos = Math.min(val.length, end + 1);
+                try { inp.setSelectionRange(newPos, newPos); } catch(e) {}
+            } else if (key === 'Backspace') {
+                if (start !== end) {
+                    inp.value = val.slice(0, start) + val.slice(end);
+                    newPos = start;
+                } else if (start > 0) {
+                    inp.value = val.slice(0, start - 1) + val.slice(start);
+                    newPos = start - 1;
+                }
+                try { inp.setSelectionRange(newPos, newPos); } catch(e) {}
             } else if (key === 'Clear') {
                 inp.value = '';
+                newPos = 0;
+                try { inp.setSelectionRange(0, 0); } catch(e) {}
             } else {
-                inp.value += (key === ' ' || key === '-') ? key : key.toLowerCase();
+                const ch = (key === ' ' || key === '-') ? key : key.toLowerCase();
+                inp.value = val.slice(0, start) + ch + val.slice(end);
+                newPos = start + ch.length;
+                try { inp.setSelectionRange(newPos, newPos); } catch(e) {}
             }
 
-            const label = document.getElementById('examVkTargetLabel');
-            if (label) {
-                label.innerHTML = `<span class="material-symbols-outlined" style="font-size: 16px; color:#ffb74d;">edit</span> 第 ${activeExamWordInputIdx + 1} 題 英文：<strong style="color: #64b5f6; font-size: 1.15em;">${inp.value || '(未填)'}</strong>`;
-            }
-
+            try { inp.focus({ preventScroll: true }); } catch(e) {}
+            updateExamVkTargetLabel(activeExamWordInputIdx);
             inp.dispatchEvent(new Event('input', { bubbles: true }));
         }
 
         function examVkJumpNext() {
             if (activeExamWordInputIdx < examQuestions.length - 1) {
-                openExamVkFor(activeExamWordInputIdx + 1);
+                onExamWordInputFocused(activeExamWordInputIdx + 1);
             } else {
                 closeExamVirtualKeyboard();
                 showCustomAlert('已到達最後一題！請檢查整張考卷後交卷。');
@@ -5039,15 +5119,28 @@
         }
 
         function toggleExamNativeInput() {
-            const inp = document.getElementById(`examInput_word_${activeExamWordInputIdx}`);
-            if (!inp) return;
-            if (inp.getAttribute('inputmode') === 'none') {
-                inp.removeAttribute('inputmode');
-                inp.focus();
-                showCustomAlert('已切換為系統鍵盤！若行動裝置自動選字干擾，可隨時點擊虛擬鍵盤切換回來。');
+            useNativeExamKeyboard = !useNativeExamKeyboard;
+            updateExamKbModeButtonUI();
+
+            document.querySelectorAll('.exam-word-input').forEach(el => {
+                if (useNativeExamKeyboard) {
+                    el.setAttribute('inputmode', 'latin');
+                    el.setAttribute('lang', 'en');
+                    el.placeholder = '請輸入英文單字';
+                } else {
+                    el.setAttribute('inputmode', 'none');
+                    el.placeholder = '點擊使用虛擬鍵盤';
+                }
+            });
+
+            const curInp = document.getElementById(`examInput_word_${activeExamWordInputIdx}`);
+            if (useNativeExamKeyboard) {
+                closeExamVirtualKeyboard();
+                if (curInp) curInp.focus();
+                showCustomToast('已切換為「系統鍵盤」（所有題目維持系統鍵盤，英文欄已預設英文輸入）');
             } else {
-                inp.setAttribute('inputmode', 'none');
-                showCustomAlert('已切換為專屬虛擬鍵盤模式！可杜絕行動裝置自動選字。');
+                onExamWordInputFocused(activeExamWordInputIdx);
+                showCustomToast('已切換為「網頁虛擬鍵盤」');
             }
         }
 
@@ -5150,7 +5243,7 @@
             playExamAudioSafe(currentQ, () => {
                 if (!isExamActive || isExamAudioPaused) return;
 
-                // 間距 2 秒後播第 2 遍
+                // 間距 3.5 秒後播第 2 遍
                 examAudioTimer = setTimeout(() => {
                     if (!isExamActive || isExamAudioPaused) return;
 
@@ -5164,7 +5257,7 @@
                             if (!isExamActive || isExamAudioPaused) return;
                             examAudioIndex++;
                             scheduleNextExamBroadcast();
-                        }, 3500);
+                        }, 6500);
                     });
                 }, 2000);
             });
@@ -6207,7 +6300,7 @@
     <!-- 右下角浮動列：版本號與回報問題按鈕 -->
     <div style="position: fixed; bottom: 14px; right: 16px; z-index: 9999; display: flex; align-items: center; gap: 8px;">
         <div id="versionBadge" style="background: rgba(30, 39, 46, 0.92); color: #80deea; border: 1px solid #00acc1; padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: bold; box-shadow: 0 2px 8px rgba(0,0,0,0.4); user-select: none;">
-            版本 44
+            版本 45
         </div>
         <div id="floatReportBtn" onclick="window.location.href = getLoginHubUrl('reportIssue')" style="background: #e53935; color: white; padding: 8px 16px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); cursor: pointer; font-weight: bold; display: flex; align-items: center; gap: 5px; font-size: 13.5px; user-select: none; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
             <span class="material-symbols-outlined" style="font-size: 17px;">help_outline</span> 回報問題
