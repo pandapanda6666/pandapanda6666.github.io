@@ -1587,6 +1587,9 @@
                         <a href="./game/1%20in%2010%20trillion/" class="nav-dropdown-item" id="navTenTrillion" itemprop="url">
                             <span itemprop="name"><i class="fas fa-dice"></i> 十兆分之一</span>
                         </a>
+                        <a href="https://world-with-love.vercel.app/" target="_blank" rel="noopener" class="nav-dropdown-item" id="navWorldWithLove" itemprop="url">
+                            <span itemprop="name"><i class="fas fa-heart"></i> 世界有愛</span>
+                        </a>
                         <a href="https://think-for-animals.vercel.app/" target="_blank" rel="noopener" class="nav-dropdown-item" id="navThinkForAnimals" itemprop="url">
                             <span itemprop="name"><i class="fas fa-paw"></i> 為牠們想運動官網</span>
                         </a>
@@ -4248,8 +4251,8 @@
             { id: 'seeker', name: '探險者系列', url: 'https://pandapanda-seeker.vercel.app/', icon: 'fas fa-compass', targetBlank: true, transKey: 'seeker', isDefault: true },
             { id: 'game', name: '遊戲專區', url: './game/', icon: 'fas fa-gamepad', targetBlank: false, transKey: 'gameNav', isDefault: true },
             { id: 'tenTrillion', name: '十兆分之一', url: 'https://1-in-10-trillion.vercel.app/', icon: 'fas fa-dice', targetBlank: true, transKey: 'tenTrillion', isDefault: true },
-            { id: 'thinkForAnimals', name: '為牠們想運動官網', url: 'https://think-for-animals.vercel.app/', icon: 'fas fa-paw', targetBlank: true, transKey: 'thinkForAnimals', isDefault: true },
             { id: 'worldWithLove', name: '世界有愛', url: 'https://world-with-love.vercel.app/', icon: 'fas fa-heart', targetBlank: true, isDefault: true },
+            { id: 'thinkForAnimals', name: '為牠們想運動官網', url: 'https://think-for-animals.vercel.app/', icon: 'fas fa-paw', targetBlank: true, transKey: 'thinkForAnimals', isDefault: true },
             { id: 'smartClassroom', name: '智慧教室管理工具', url: './Tools/smart-classroom/', icon: 'fas fa-chalkboard-user', targetBlank: true, isDefault: true }
         ];
 
@@ -4288,6 +4291,12 @@
                 if (stored) {
                     const arr = JSON.parse(stored);
                     if (Array.isArray(arr) && arr.length > 0) {
+                        if (!arr.some(it => it && (it.id === 'worldWithLove' || (it.url && it.url.includes('world-with-love'))))) {
+                            const wwlItem = { id: 'worldWithLove', name: '世界有愛', url: 'https://world-with-love.vercel.app/', icon: 'fas fa-heart', targetBlank: true, isDefault: true };
+                            const tfaIdx = arr.findIndex(it => it && (it.id === 'thinkForAnimals' || (it.url && it.url.includes('think-for-animals'))));
+                            if (tfaIdx >= 0) arr.splice(tfaIdx, 0, wwlItem);
+                            else arr.push(wwlItem);
+                        }
                         if (!arr.some(it => it && (it.id === 'thinkForAnimals' || (it.url && it.url.includes('think-for-animals'))))) {
                             arr.push({ id: 'thinkForAnimals', name: '為牠們想運動官網', url: 'https://think-for-animals.vercel.app/', icon: 'fas fa-paw', targetBlank: true, transKey: 'thinkForAnimals', isDefault: true });
                         }
@@ -5453,6 +5462,16 @@
                             isDisabled: false
                         },
                         {
+                            folder: "world-with-love",
+                            name: "世界有愛 (World with Love)",
+                            desc: "提供人類心理輔導與反霸凌反暴力求助資源，並以溫柔視角推廣動物權利與保護動物救援資源。",
+                            url: "https://world-with-love.vercel.app/",
+                            icon: "https://world-with-love.vercel.app/logo.svg",
+                            iconType: "fas fa-heart",
+                            isHidden: false,
+                            isDisabled: false
+                        },
+                        {
                             folder: "think-for-animals",
                             name: "為牠們想 (Think from an animal's point of view)",
                             desc: "「為牠們想 Think from an animal's point of view」官方運動網站，推動動物感知權、棲地共存、供應鏈透明與生命教育。",
@@ -6412,6 +6431,7 @@ async function loadHeroData() {
             schedEndTime: b.schedEndTime || '',
             linkUrl: b.linkUrl || '',
             title: b.title || '',
+            showTitle: b.showTitle === true,
             titles: (b.titles && typeof b.titles === 'object') ? b.titles : { 'zh-TW': b.title || '' },
             images: (b.images && typeof b.images === 'object') ? b.images : { 'zh-TW': b.imageUrl || b.imageBase64 || '' },
             imageUrl: b.imageUrl || '',
@@ -6568,7 +6588,7 @@ function renderHeroData(initial = false) {
         return `
         <div class="hero-slide" onclick="if('${safeLink}') window.open('${safeLink}', '_blank')">
             <img id="hero-img-${i}" src="" alt="${safeTitle}">
-            ${titleText ? `<div class="hero-title">${safeTitle}</div>` : ''}
+            ${(b.showTitle === true && titleText) ? `<div class="hero-title">${safeTitle}</div>` : ''}
         </div>
         `;
     }).join('');
@@ -7644,7 +7664,7 @@ window.renderStudioPreview = function() {
         const imgUrl = (b.images && b.images[curLang]) || b.imageUrl || '';
         const titleText = (b.titles && b.titles[curLang]) || b.title || '';
         // 僅在標題是簡短文案且非長提示詞時顯示，杜絕 Prompt 浮動在海報上
-        const showTitle = titleText && titleText.length <= 15 && !titleText.includes('製作') && !titleText.includes('橫幅') && !titleText.includes('風格') && !titleText.includes('特效');
+        const showTitle = (b.showTitle === true) && titleText && titleText.length <= 15 && !titleText.includes('製作') && !titleText.includes('橫幅') && !titleText.includes('風格') && !titleText.includes('特效');
         contentBox.innerHTML = `
         <div style="width:100%; height:100%; position:relative; overflow:hidden;">
             <img src="${imgUrl}" style="width:100%; height:100%; object-fit:cover;" alt="AI 海報">
@@ -7853,6 +7873,10 @@ function renderBannerAdminList() {
                     <label style="cursor:pointer; display:flex; align-items:center; gap:5px; font-size:13px; font-weight:bold;">
                         <input type="checkbox" class="b-enabled" ${isEn ? 'checked' : ''} onchange="toggleHeroRowEnabled(this)">
                         <span>${isEn ? '<i class="fas fa-check-circle" style="color:#22c55e;"></i> 啟用中' : '<i class="fas fa-minus-circle" style="color:#94a3b8;"></i> 已隱藏'}</span>
+                    </label>
+                    <label style="display:flex; align-items:center; gap:5px; font-weight:bold; font-size:12px; color:#1e293b; cursor:pointer; background:#e2e8f0; padding:3px 9px; border-radius:6px;" title="勾選後才會將標題名稱顯示在橫幅圖片上（未勾選則不遮擋橫幅）">
+                        <input type="checkbox" class="b-show-title" ${b.showTitle === true ? 'checked' : ''}>
+                        <span>顯示標題於橫幅上</span>
                     </label>
                     ${(b.type === 'code' || b.htmlCode) ? `<span class="code-banner-badge" style="background:#0284c7; color:#fff; font-size:11px; padding:2px 8px; border-radius:12px; font-weight:bold;"><i class="fas fa-code"></i> HTML 程式碼</span>` : ''}
                 </div>
@@ -8372,6 +8396,7 @@ async function saveHeroData() {
             festOffsetStart,
             festOffsetEnd,
             accessKeys,
+            showTitle: Boolean(row.querySelector('.b-show-title')?.checked),
             imageUrl: primaryImg.startsWith('data:image/') ? '' : primaryImg,
             imageBase64: primaryImg.startsWith('data:image/') ? primaryImg : null,
             linkUrl: (row.querySelector('.b-link')?.value.trim()) || '',
