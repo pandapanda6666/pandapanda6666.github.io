@@ -2696,6 +2696,55 @@
             `;
         };
 
+        window.syncExternalSiteLanguageLinks = function(lang) {
+            const targetLang = (String(lang || window.currentSiteLang || 'zh-TW').toLowerCase().startsWith('en')) ? 'en' : 'zh-TW';
+            const targets = ['think-for-animals.vercel.app', 'world-with-love.vercel.app'];
+            document.querySelectorAll('a[href]').forEach(a => {
+                try {
+                    const u = new URL(a.href, window.location.origin);
+                    if (targets.some(host => u.hostname === host)) {
+                        u.searchParams.set('lang', targetLang);
+                        a.href = u.toString();
+                    }
+                } catch (e) {}
+            });
+        };
+
+        if (!window._extLangClickHooked) {
+            window._extLangClickHooked = true;
+            try {
+                const qLang = new URLSearchParams(window.location.search).get('lang');
+                if (qLang) {
+                    const mapped = qLang.toLowerCase().startsWith('en') ? 'en' : 'zh-TW';
+                    localStorage.setItem('preferred_language', mapped);
+                    localStorage.setItem('preferred_language_set', 'true');
+                }
+            } catch (e) {}
+            document.addEventListener('DOMContentLoaded', function() {
+                try {
+                    const qLang = new URLSearchParams(window.location.search).get('lang');
+                    if (qLang && typeof window.changeSiteLanguage === 'function') {
+                        window.changeSiteLanguage(qLang.toLowerCase().startsWith('en') ? 'en' : 'zh-TW');
+                    } else if (typeof window.syncExternalSiteLanguageLinks === 'function') {
+                        window.syncExternalSiteLanguageLinks(window.currentSiteLang || localStorage.getItem('preferred_language') || 'zh-TW');
+                    }
+                } catch (e) {}
+            });
+            document.addEventListener('click', function(e) {
+                const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+                if (!a) return;
+                const targets = ['think-for-animals.vercel.app', 'world-with-love.vercel.app'];
+                try {
+                    const u = new URL(a.href, window.location.origin);
+                    if (targets.some(host => u.hostname === host)) {
+                        const targetLang = (String(window.currentSiteLang || localStorage.getItem('preferred_language') || 'zh-TW').toLowerCase().startsWith('en')) ? 'en' : 'zh-TW';
+                        u.searchParams.set('lang', targetLang);
+                        a.href = u.toString();
+                    }
+                } catch (err) {}
+            }, true);
+        }
+
         window.changeSiteLanguage = function(lang) {
             if (!siteI18n[lang]) lang = 'zh-TW';
             window.currentSiteLang = lang;
@@ -2703,6 +2752,7 @@
                 localStorage.setItem('preferred_language', lang);
                 localStorage.setItem('preferred_language_set', 'true');
             } catch(e) {}
+            try { window.syncExternalSiteLanguageLinks(lang); } catch(e) {}
 
             const t = siteI18n[lang] || siteI18n['zh-TW'];
 
