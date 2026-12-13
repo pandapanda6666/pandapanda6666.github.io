@@ -109,7 +109,7 @@ async function loadSchoolTree() {
             const repoUrl = 'https://api.github.com/repos/pandapanda6666/pandapanda6666.github.io/git/trees/main?recursive=1';
             let res;
             try {
-                const ssoRes = await fetch('../login-hub/server_url.txt');
+                const ssoRes = await fetch('https://pandapandaai.vercel.app/login-hub/server_url.txt');
                 if (ssoRes.ok) {
                     const text = await ssoRes.text();
                     const serverUrl = atob(text.trim().split('').reverse().join(''));

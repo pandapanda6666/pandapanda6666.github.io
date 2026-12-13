@@ -1274,7 +1274,7 @@
                 <option value="en">English</option>
             </select>
             <a href="#" id="aboutBtn">比賽章程</a>
-            <button class="login-btn" onclick="window.location.href='../../login-hub/?require=1&from=' + encodeURIComponent(window.location.href)">登入/註冊</button>
+            <button class="login-btn" onclick="window.location.href='https://pandapandaai.vercel.app/login-hub/?require=1&from=' + encodeURIComponent(window.location.href)">登入/註冊</button>
         </div>
     </nav>
 
@@ -1488,7 +1488,7 @@
             <i class="fas fa-user-lock" style="font-size:48px; color:#8d6e63; margin-bottom:15px;"></i>
             <h3 style="font-size:24px; color:#3e2210;">請先登入帳號以進行比賽交件</h3>
             <p style="color:#7d5836; font-size:16px;">文文盃採一人一作制，登入後即可繳交作品並在截止前隨時修改。</p>
-            <button class="action-btn" onclick="window.location.href='../../login-hub/?require=1&from=' + encodeURIComponent(window.location.href)">
+            <button class="action-btn" onclick="window.location.href='https://pandapandaai.vercel.app/login-hub/?require=1&from=' + encodeURIComponent(window.location.href)">
                 <i class="fas fa-sign-in-alt"></i> 前往登入 / 註冊
             </button>
         </div>
@@ -2234,7 +2234,7 @@
     </div>
 
     <!-- 回報問題浮動按鈕 -->
-    <button class="report-btn" onclick="window.location.href='../../login-hub/?action=reportIssue&from=' + encodeURIComponent(window.location.href)">
+    <button class="report-btn" onclick="window.location.href='https://pandapandaai.vercel.app/login-hub/?action=reportIssue&from=' + encodeURIComponent(window.location.href)">
         <i class="fas fa-bug"></i> 回報問題
     </button>
 
@@ -2539,8 +2539,8 @@
         function getContestTimes() {
             const now = Date.now();
             const cur = getCurrentContest();
-            const sStr = cur ? (cur.startTime || '') : (db.settings ? db.settings.startTime : '');
-            const eStr = cur ? (cur.endTime || '') : (db.settings ? db.settings.endTime : '');
+            const sStr = cur ? (cur.startTime || '') : '';
+            const eStr = cur ? (cur.endTime || '') : '';
             const sTime = sStr ? new Date(sStr).getTime() : NaN;
             const eTime = eStr ? new Date(eStr).getTime() : NaN;
             return { now, sTime, eTime, sStr, eStr };
@@ -2559,7 +2559,6 @@
         function isContestEnded() {
             const cur = getCurrentContest();
             if (cur && (cur.status === 'ended' || cur.status === 'archived')) return true;
-            if (db.settings && Boolean(db.settings.isClosed)) return true;
             const { now, eTime } = getContestTimes();
             if (isNaN(eTime)) return false;
             return now > eTime;
@@ -2642,21 +2641,6 @@
                 };
             }
 
-            if (db.settings && Boolean(db.settings.isClosed)) {
-                return {
-                    pureTitle,
-                    creatorBadgeHtml,
-                    titleBadgeHtml,
-                    codeBadgeHtml,
-                    shareBtnHtml,
-                    rangeText,
-                    badgeClass: 'status-closed',
-                    badgeText: `<i class="fas fa-ban"></i> 徵件已截止 (手動關閉，作品全面公開)`,
-                    isStarted: true,
-                    isEnded: true,
-                    isManuallyClosed: true
-                };
-            }
 
             if (!isContestStarted()) {
                 const diffMs = sTime - now;
@@ -2920,14 +2904,14 @@
         window.voteContestTopic = async function(contestId, topicId) {
             if (!currentUser) {
                 alert('請先登入帳號後再參與題目票選！');
-                window.location.href = '../../login-hub/?require=1&from=' + encodeURIComponent(window.location.href);
+                window.location.href = 'https://pandapandaai.vercel.app/login-hub/?require=1&from=' + encodeURIComponent(window.location.href);
                 return;
             }
             const sUrl = window.serverUrl || (window.authInfo && window.authInfo.server) || localStorage.getItem('sso_server') || '';
             try {
                 const data = await safeFetchJson(`${sUrl.replace(/\/$/, '')}/api/seekercompetition/vote-topic`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '69420' },
+                    headers: pandaAuthHeaders(),
                     body: JSON.stringify({ contestId, topicId, username: currentUser.username })
                 });
                 if (data.success) {
@@ -2951,7 +2935,7 @@
                 sUrl = decodeURIComponent(params.get('server'));
             } else {
                 try {
-                    const res = await fetch(`../../login-hub/server_url.txt?t=${Date.now()}`);
+                    const res = await fetch(`https://pandapandaai.vercel.app/login-hub/server_url.txt?t=${Date.now()}`);
                     if(res.ok) {
                         const text = await res.text();
                         sUrl = atob(text.trim().split('').reverse().join(''));
@@ -3105,12 +3089,19 @@
             }
         }
 
+        function pandaAuthHeaders() {
+            const h = { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '69420' };
+            const tk = localStorage.getItem('panda_session_token');
+            if (tk) { h['Authorization'] = 'Bearer ' + tk; h['X-Session-Token'] = tk; }
+            return h;
+        }
+
         async function saveCloudData() {
             localStorage.setItem('cached_competition_db', JSON.stringify(db));
             
             // 1. Socket.io
             if (socket && socket.connected) {
-                socket.emit('saveAppData', { appId: appId, data: db });
+                socket.emit('saveAppData', { appId: appId, data: db, token: localStorage.getItem('panda_session_token') || '' });
                 socket.emit('appData', { room: appId, data: db });
             }
 
@@ -3120,7 +3111,7 @@
                 try {
                     await fetch(`${sUrl.replace(/\/$/, '')}/api/seekercompetition/save`, {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '69420' },
+                        headers: pandaAuthHeaders(),
                         body: JSON.stringify(db)
                     });
                 } catch(e) {}
@@ -3403,7 +3394,7 @@
                     </div>
                     <i class="fas fa-caret-down" style="color:#5a3818; font-size:12px;"></i>
                     <div id="user-dropdown" style="display:none; position:absolute; top:100%; right:0; margin-top:8px; background:#fdfaf0; border-radius:6px; box-shadow:0 4px 15px rgba(0,0,0,0.15); min-width:140px; z-index:1000; border:1.5px solid #d4c29a; overflow:hidden;">
-                        <div style="padding:10px 14px; cursor:pointer; font-size:14px; font-weight:bold; color:#4a2c11; border-bottom:1px solid #ebdcc1;" onclick="window.location.href='../../login-hub/?action=editProfile&from=' + encodeURIComponent(window.location.href)">
+                        <div style="padding:10px 14px; cursor:pointer; font-size:14px; font-weight:bold; color:#4a2c11; border-bottom:1px solid #ebdcc1;" onclick="window.location.href='https://pandapandaai.vercel.app/login-hub/?action=editProfile&from=' + encodeURIComponent(window.location.href)">
                             <i class="fas fa-id-card"></i> ${t.profile}
                         </div>
                         <div style="padding:10px 14px; cursor:pointer; font-size:14px; font-weight:bold; color:#c62828;" onclick="logoutUser()">
@@ -3439,7 +3430,7 @@
                     ${getLangSelectOptionsHtml(curLang)}
                 </select>
                 <a href="#" id="aboutBtn" onclick="showPage('about'); return false;">${t.rules}</a>
-                <button class="login-btn" onclick="window.location.href='../../login-hub/?require=1&from=' + encodeURIComponent(window.location.href)">${t.loginRegister}</button>
+                <button class="login-btn" onclick="window.location.href='https://pandapandaai.vercel.app/login-hub/?require=1&from=' + encodeURIComponent(window.location.href)">${t.loginRegister}</button>
             `;
             updateAllStatusBars();
         }
@@ -3558,7 +3549,7 @@
             // 4. 檢查是否已經截止
             if (isContestEnded()) {
                 notStartedBox.classList.remove('hidden');
-                const reason = (db.settings && Boolean(db.settings.isClosed)) ? '管理員已手動關閉/截止本次比賽！' : '比賽交件已於截止時間結束！';
+                const reason = '比賽交件已於截止時間結束！';
                 document.getElementById('notStartedMsg').innerHTML = `<i class="fas fa-exclamation-triangle"></i> <b>${reason}</b><br>目前已無法繳交或編輯參賽作品。歡迎前往「作品展示」閱讀所有參賽作品！`;
                 return;
             }
@@ -5534,6 +5525,10 @@
         window.tempAiAudit = null;
 
         window.openContestCreationModal = function() {
+            if (!currentUser) {
+                window.location.href = 'https://pandapandaai.vercel.app/login-hub/?require=1&from=' + encodeURIComponent(window.location.href);
+                return;
+            }
             openAdminScheduleModal();
         };
 
@@ -5602,12 +5597,8 @@
                     curTitleEl.innerHTML = escapeHtml(cur.title) + codeTag;
                 }
                 if (curStatusEl) {
-                    let stText = '進行中';
-                    let stClass = 'status-open';
-                    if (cur.status === 'voting') { stText = '題目票選中'; stClass = 'status-pending'; }
-                    else if (cur.status === 'ended') { stText = '已截止'; stClass = 'status-closed'; }
-                    else if (cur.status === 'archived') { stText = '已歸檔'; stClass = 'status-closed'; }
-                    curStatusEl.innerHTML = `<span class="status-badge ${stClass}">${stText}</span>`;
+                    const st = formatContestStatus();
+                    curStatusEl.innerHTML = `<span class="status-badge ${st.badgeClass}">${st.badgeText}</span>`;
                 }
 
                 // 比賽分享連結按鈕 (包含十位數專屬代碼)
@@ -5762,7 +5753,7 @@
                 cur.status = 'active';
             }
 
-            if (db.settings) db.settings.isClosed = (cur.status === 'ended');
+            // 狀態只認 contests 的 cur 物件，不再同步 settings 複本
             await saveCloudData();
             openAdminScheduleModal();
             renderAllPages();
@@ -5778,7 +5769,7 @@
             try {
                 const data = await safeFetchJson(`${sUrl.replace(/\/$/, '')}/api/seekercompetition/ai-generate-topics`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '69420' },
+                    headers: pandaAuthHeaders(),
                     body: JSON.stringify({})
                 });
                 if (data.success && data.topics) {
@@ -5813,6 +5804,10 @@
         };
 
         window.adminSubmitNewContest = async function() {
+            if (!currentUser) {
+                window.location.href = 'https://pandapandaai.vercel.app/login-hub/?require=1&from=' + encodeURIComponent(window.location.href);
+                return;
+            }
             const isAdmin = Boolean(currentUser && currentUser.isAdmin);
             const isTestRadio = document.getElementById('typeTestRadio').checked;
             
@@ -5821,8 +5816,8 @@
             const isTest = isTestRadio;
             const isPrivate = document.getElementById('testIsPrivateCheckbox').checked;
             const customTitle = isTest ? document.getElementById('customTestTitleInput').value.trim() : '';
-            const myUsername = (currentUser && currentUser.username) || (isAdmin ? 'admin' : 'guest');
-            const myNickname = (currentUser && (currentUser.nickname || currentUser.username)) || (isAdmin ? '瑛琪' : '民間創作者');
+            const myUsername = currentUser.username;
+            const myNickname = currentUser.nickname || currentUser.username;
 
             const sUrl = window.serverUrl || (window.authInfo && window.authInfo.server) || localStorage.getItem('sso_server') || '';
             const isVotingMode = document.getElementById('topicModeVoting').checked;
@@ -5831,10 +5826,7 @@
             const votingEndTime = document.getElementById('newContestVotingEndTime').value;
 
             let payload = {
-                isAdmin: isAdmin,
                 isOfficial: isOfficial,
-                creatorIsAdmin: isAdmin,
-                username: myUsername,
                 creatorNickname: myNickname,
                 isTest: isTest,
                 isPrivate: isPrivate,
@@ -5888,7 +5880,7 @@
             try {
                 const data = await safeFetchJson(`${sUrl.replace(/\/$/, '')}/api/seekercompetition/create-contest`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '69420' },
+                    headers: pandaAuthHeaders(),
                     body: JSON.stringify(payload)
                 });
                 if (data.success) {
@@ -5932,8 +5924,8 @@
             try {
                 const data = await safeFetchJson(`${sUrl.replace(/\/$/, '')}/api/seekercompetition/delete-contest`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '69420' },
-                    body: JSON.stringify({ contestId: cur.id, username: currentUser.username, forceDelete: true })
+                    headers: pandaAuthHeaders(),
+                    body: JSON.stringify({ contestId: cur.id, forceDelete: true })
                 });
                 if (data.success) {
                     if (data.db) Object.assign(db, data.db);
@@ -5977,7 +5969,7 @@
             try {
                 const data = await safeFetchJson(`${sUrl.replace(/\/$/, '')}/api/seekercompetition/ai-judge`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '69420' },
+                    headers: pandaAuthHeaders(),
                     body: JSON.stringify({ contestId: cur.id })
                 });
                 if (data.success && data.evaluation) {
@@ -6066,7 +6058,7 @@
             try {
                 const res = await fetch(`${sUrl.replace(/\/$/, '')}/api/official-announcement/update`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '69420' },
+                    headers: pandaAuthHeaders(),
                     body: JSON.stringify({ announcement: announcementPayload })
                 });
                 const result = await res.json();
@@ -6094,7 +6086,7 @@
             try {
                 const res = await fetch(`${sUrl.replace(/\/$/, '')}/api/official-announcement/update`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '69420' },
+                    headers: pandaAuthHeaders(),
                     body: JSON.stringify({ announcement: announcementPayload })
                 });
                 const result = await res.json();

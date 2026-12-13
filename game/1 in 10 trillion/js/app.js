@@ -28,7 +28,7 @@
     eraYear: 1990,               // 過去時代年份 (1950-2025)
     drawMode: "birth",           // birth (此刻出生的生靈), pop (現存群體)
     lifePace: "30",              // 30 (約30分鐘), 60 (約1小時), 90 (約1小時30分鐘)
-    homeCountry: "TW",           // 使用者母國，預設台灣
+    homeCountry: "taiwan",           // 使用者母國，預設台灣
     skipHeavy: false,            // 略過可怕/過於沉重的情節
     autoDecision: false,         // 自動抉擇開關 (不中斷小說流暢閱讀)
     pauseOnReflection: true,     // 里程碑沉思停頓 (5, 15, 30, 50, 70歲)
@@ -3808,7 +3808,7 @@
       window.HOME_COUNTRIES_LIST.forEach(c => {
         const opt = document.createElement("option");
         opt.value = c.id;
-        opt.textContent = `${c.name} (${c.continent})`;
+        opt.textContent = c.continent ? `${c.name} (${c.continent})` : c.name;
         if (c.id === state.homeCountry) opt.selected = true;
         el.homeSel.appendChild(opt);
       });
@@ -3937,7 +3937,7 @@
       state.eraYear = data.eraYear || 1990;
       state.drawMode = data.drawMode || "birth";
       state.lifePace = data.lifePace || "30";
-      state.homeCountry = data.homeCountry || "TW";
+      state.homeCountry = (data.homeCountry === "TW" ? "taiwan" : data.homeCountry) || "taiwan";
       state.skipHeavy = !!data.skipHeavy;
       state.autoDecision = !!data.autoDecision;
       state.pauseOnReflection = data.pauseOnReflection !== undefined ? data.pauseOnReflection : true;
@@ -5575,6 +5575,22 @@
       });
     }
 
+    // 點擊推進 + 繼續提示
+    let hintEl = document.getElementById("prologueContinueHint");
+    if (!hintEl) {
+      hintEl = document.createElement("div");
+      hintEl.id = "prologueContinueHint";
+      hintEl.textContent = "點擊任意處繼續";
+      hintEl.style.cssText = "position:absolute;bottom:36px;left:0;right:0;text-align:center;color:rgba(255,255,255,0.55);font-size:14px;letter-spacing:0.2em;pointer-events:none;";
+      overlay.appendChild(hintEl);
+    }
+    overlay.style.cursor = "pointer";
+    overlay.addEventListener("click", () => {
+      if (overlay.style.display === "none") return;
+      clearTimer();
+      showLine(prologueCurrentIdx + 1);
+    });
+
     // 網站頁尾與導覽列回顧按鈕
     if (replayBtn) replayBtn.addEventListener("click", () => startPrologue());
     if (replayBtnDead) replayBtnDead.addEventListener("click", () => startPrologue());
@@ -5777,7 +5793,7 @@
 
   function loginWithSso() {
     const fromUrl = encodeURIComponent(window.location.href);
-    window.location.href = `../../login-hub/?require=1&from=${fromUrl}`;
+    window.location.href = `https://pandapandaai.vercel.app/login-hub/?require=1&from=${fromUrl}`;
   }
 
   function logoutSso() {

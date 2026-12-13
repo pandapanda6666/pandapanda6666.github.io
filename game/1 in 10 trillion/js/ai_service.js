@@ -23,7 +23,7 @@ window.AiService = {
       "../../server_url.txt",
       "../server_url.txt",
       "./server_url.txt",
-      "../../login-hub/server_url.txt"
+      "https://pandapandaai.vercel.app/login-hub/server_url.txt"
     ];
 
     for (const p of candidatePaths) {

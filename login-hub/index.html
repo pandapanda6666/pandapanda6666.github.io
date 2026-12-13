@@ -78,14 +78,15 @@
 
         (function() {
             // 加入預覽面板與本地端測試網域作為白名單，以免開發時被自己阻擋
-            const authorizedDomains = ["pandapanda6666.github.io", "googleusercontent.com", "localhost", "127.0.0.1", "vercel.app", "ngrok-free.dev", "firebaseapp.com"]; 
+            const authorizedDomains = ["pandapanda6666.github.io", "pandapandaai.vercel.app", "pandapanda-shop.vercel.app", "pandapanda-seeker.vercel.app", "think-for-animals.vercel.app", "localhost", "127.0.0.1"]; 
             if (window.self !== window.top) {
 
                 let isAuthorized = false;
 
                 try {
 
-                    if (authorizedDomains.some(domain => document.referrer.includes(domain))) {
+                    let referrerHost = ""; try { referrerHost = new URL(document.referrer).hostname; } catch(e) {}
+                    if (authorizedDomains.includes(referrerHost)) {
 
                         isAuthorized = true;
 
@@ -1062,7 +1063,7 @@
         "securityBtnChecking": "安全檢測中...",
         "securityBtnRetry": "重試驗證",
         "securityBtnCancel": "取消返回",
-        "txtFallbackCheck": "點此直接完成真人安全確認",
+        "txtFallbackCheck": "點此進行備用真人確認",
         "securityCheckPassed": "安全檢測通過！即將為您開啟註冊視窗...",
         "securityNeedRecaptcha": "請先勾選 reCAPTCHA 驗證框，或點擊下方備用真人確認！",
         "securityServerTimeout": "伺服器檢測連線逾時，已為您自動放行。",
@@ -1203,7 +1204,7 @@
         "securityBtnChecking": "安全檢測中...",
         "securityBtnRetry": "重試驗證",
         "securityBtnCancel": "取消返回",
-        "txtFallbackCheck": "點此直接完成真人安全確認",
+        "txtFallbackCheck": "點此進行備用真人確認",
         "securityCheckPassed": "安全檢測通過！即將為您打開註冊視窗...",
         "securityNeedRecaptcha": "請先勾選 reCAPTCHA 驗證框，或點擊下方備用真人確認！",
         "securityServerTimeout": "伺服器檢測連線逾時，已為您自動放行。",
@@ -2444,34 +2445,9 @@
 
                             
 
-                            const typedUser = document.getElementById('username').value;
-
-                            const typedPass = document.getElementById('password').value;
-
-                            
-
-                            document.getElementById('reg_username').value = typedUser;
-
-                            document.getElementById('reg_password').value = typedPass;
-
-                            
-
-                            if (res.msg === 'user_not_found' || res.msg.includes('不存在')) {
-
-                                showMsg("該帳號不存在，已自動帶入資料請完成註冊", "info");
-
-                                toggleView('register');
-
-                                setRegMode('normal');
-
-                            } else {
-
-                                showMsg("登入失敗: " + res.msg, "error");
-
-                                toggleView('login');
-
-                            }
-
+                            // 安全修復：不區分帳號不存在或密碼錯誤，不自動帶入註冊表單
+                            showMsg("帳號或密碼錯誤", "error");
+                            toggleView('login');
                         } else {
                             localStorage.removeItem('panda_session_token');
                             showMsg("登入狀態已過期，請重新登入", "error");
@@ -3992,7 +3968,7 @@ window.startSecurityCheck = async function() {
     const dict = window.loginI18n || {}; const curT = dict[window.currentLoginLang] || dict['zh-TW'] || {};
 
     if (!token) {
-        showMsg(curT?.securityNeedRecaptcha || "請先勾選「我不是機器人」！或點擊下方備用真人確認按鈕。", "info");
+        showMsg(curT?.securityNeedRecaptcha || "請先勾選「我不是機器人」！或點擊下方備用真人確認。", "info");
         return;
     }
     
@@ -4056,27 +4032,46 @@ window.startSecurityCheck = async function() {
 };
 
 window.startFallbackSecurityCheck = function() {
-    const curT = (typeof window.loginI18n !== "undefined" && window.loginI18n && loginI18n[window.currentLoginLang]) ? loginI18n[window.currentLoginLang] : null;
+    // 備用真人確認（後端規格）：socket requestHumanChallenge 拿題目，
+    // verifyHumanChallenge 換一次性 humanToken，再以 captchaToken 送 checkSecurity。
     const fbBtn = document.getElementById("securityFallbackBtn");
-    if (fbBtn) {
-        fbBtn.disabled = true;
-        fbBtn.innerText = curT?.securityBtnChecking || "正在進行真人安全校驗...";
-    }
-    const token = 'LOCAL_HUMAN_CHECK_' + Date.now() + '_' + Math.random().toString(36).substring(2);
-    socket.emit('checkSecurity', { captchaToken: token, gpsCountry: 'UNKNOWN' }, (res) => {
-        if (!res || !res.success) {
-            showMsg(res?.msg || "驗證失敗，請重試", "error");
-            if (fbBtn) {
-                fbBtn.disabled = false;
-                fbBtn.innerText = curT?.txtFallbackCheck || "點此直接完成真人安全確認";
+    if (fbBtn) { fbBtn.disabled = true; fbBtn.innerText = "正在取得真人確認題目..."; }
+    const restore = (msg) => {
+        showMsg(msg, "error");
+        if (fbBtn) { fbBtn.disabled = false; fbBtn.innerText = "點此進行備用真人確認"; }
+    };
+    let settled = false;
+    const fail = (msg) => { if (!settled) { settled = true; clearTimeout(timer); restore(msg); } };
+    const timer = setTimeout(() => fail("備用真人確認逾時，請改用 reCAPTCHA 驗證。"), 15000);
+    try {
+        socket.emit('requestHumanChallenge', {}, (res) => {
+            if (settled) return;
+            if (!res || !res.success || !res.challengeId || !res.question) {
+                fail((res && res.msg) || "備用真人確認暫時無法使用，請改用 reCAPTCHA 驗證。");
+                return;
             }
-        } else {
-            showMsg(curT?.securityCheckPassed || "安全驗證通過！", "success");
-            window.captchaVerified = true;
-            document.getElementById('captchaOverlay').classList.add('hidden');
-            toggleView('register');
-        }
-    });
+            const answer = window.prompt("備用真人確認：" + res.question);
+            if (answer === null || String(answer).trim() === "") { fail("已取消備用真人確認，請改用 reCAPTCHA 驗證。"); return; }
+            socket.emit('verifyHumanChallenge', { challengeId: res.challengeId, answer: String(answer).trim() }, (vRes) => {
+                if (settled) return;
+                if (!vRes || !vRes.success || !vRes.humanToken) {
+                    fail((vRes && vRes.msg) || "真人確認失敗，請重試或改用 reCAPTCHA 驗證。");
+                    return;
+                }
+                socket.emit('checkSecurity', { captchaToken: vRes.humanToken, gpsCountry: 'UNKNOWN' }, (checkRes) => {
+                    if (settled) return;
+                    if (!checkRes || !checkRes.success) { fail((checkRes && checkRes.msg) || "驗證失敗，請重試"); return; }
+                    settled = true; clearTimeout(timer);
+                    showMsg("安全驗證通過！", "success");
+                    window.captchaVerified = true;
+                    document.getElementById('captchaOverlay').classList.add('hidden');
+                    toggleView('register');
+                });
+            });
+        });
+    } catch (e) {
+        fail("備用真人確認暫時無法使用，請改用 reCAPTCHA 驗證。");
+    }
 };
 
 </script>
@@ -4286,7 +4281,7 @@ window.startFallbackSecurityCheck = function() {
 
             <!-- 備用安全驗證 (若 Google reCAPTCHA 網路異常或受限時自動生效) -->
             <button id="securityFallbackBtn" type="button" onclick="startFallbackSecurityCheck()" class="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold py-2.5 rounded-xl transition-all text-xs flex items-center justify-center gap-1.5">
-                <i class="fas fa-user-check"></i> <span id="txtFallbackCheck">點此直接完成真人安全確認</span>
+                <i class="fas fa-user-check"></i> <span id="txtFallbackCheck">點此進行備用真人確認</span>
             </button>
         </div>
         

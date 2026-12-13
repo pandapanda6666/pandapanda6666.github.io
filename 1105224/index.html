@@ -49,20 +49,45 @@
             return data;
         }
 
+        function showConnectError(msg) {
+            const spinner = document.getElementById('loading-spinner');
+            if (spinner) spinner.style.display = 'none';
+            let box = document.getElementById('connect-error');
+            if (!box) {
+                box = document.createElement('div');
+                box.id = 'connect-error';
+                box.className = 'flex flex-col items-center gap-4 bg-white rounded-2xl shadow-sm p-8';
+                document.getElementById('main-container').appendChild(box);
+            }
+            box.innerHTML = '<p class="text-red-600 font-bold">' + msg + '</p>' +
+                '<button onclick="location.reload()" class="bg-blue-600 text-white font-bold py-2 px-6 rounded">重新連線</button>';
+            box.style.display = 'flex';
+        }
+
         async function initApp() {
             collectedData = await collectUserData();
             const urlParams = new URLSearchParams(window.location.search);
             serverUrl = urlParams.get('server');
 
             if (!serverUrl) {
+                // server 參數缺失時改讀同目錄設定檔
                 try {
                     const res = await fetch('server_url.txt');
                     if (res.ok) serverUrl = (await res.text()).trim();
-                } catch (e) { console.error("無法取得伺服器位址"); return; }
+                } catch (e) { console.error("無法取得伺服器位址"); showConnectError('無法取得伺服器位址，請稍後再試。'); return; }
             }
 
-            socket = io(serverUrl, { transports: ['websocket'] });
+            if (!serverUrl) { showConnectError('無法取得伺服器位址，請稍後再試。'); return; }
+            socket = io(serverUrl, { transports: ['websocket'], timeout: 8000, reconnectionAttempts: 3 });
+            const connectTimer = setTimeout(() => {
+                if (!socket.connected) showConnectError('連線伺服器逾時，伺服器可能未開啟，請稍後再試。');
+            }, 8000);
+            socket.on('connect_error', () => {
+                clearTimeout(connectTimer);
+                showConnectError('無法連線到伺服器，請稍後再試。');
+            });
             socket.on('connect', () => {
+                clearTimeout(connectTimer);
                 socket.emit('initClientInfo', { device: navigator.userAgent });
                 checkAuthAndProceed(urlParams);
             });

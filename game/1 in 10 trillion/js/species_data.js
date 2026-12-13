@@ -447,22 +447,22 @@ window.SPECIES_DATABASE = [
 
 // 故鄉對比母體資料庫 (供玩家選擇自己的出生國並進行一生數據並排比較)
 window.HOME_COUNTRIES_LIST = [
-  { id: "taiwan", name: "台灣", currency: "NT$", avgLifespan: 81.3, infantMortality: 0.0038, gdpPppUsd: 72490, happiness: 6.5, env: "全民健保、高科技半導體島嶼、教育高度普及" },
-  { id: "japan", name: "日本", currency: "¥", avgLifespan: 84.6, infantMortality: 0.0018, gdpPppUsd: 49530, happiness: 6.1, env: "世界最高壽命國家之一、高齡少子化、治安井然" },
-  { id: "hongkong", name: "香港", currency: "HK$", avgLifespan: 85.2, infantMortality: 0.0017, gdpPppUsd: 69980, happiness: 5.3, env: "高密度國際金融都會、長壽之城、生活步調緊湊" },
-  { id: "china", name: "中國", currency: "¥", avgLifespan: 78.2, infantMortality: 0.0068, gdpPppUsd: 21470, happiness: 5.8, env: "全球製造業重鎮、城鄉發展梯度大、工業化迅速" },
-  { id: "usa", name: "美國", currency: "$", avgLifespan: 77.5, infantMortality: 0.0054, gdpPppUsd: 80410, happiness: 6.9, env: "全球最大經濟體、科研創新中心、所得差距顯著" },
-  { id: "uk", name: "英國", currency: "£", avgLifespan: 81.0, infantMortality: 0.0037, gdpPppUsd: 56270, happiness: 6.7, env: "歷史悠久、NHS公醫制度、溫帶海洋島國" },
-  { id: "korea", name: "南韓", currency: "₩", avgLifespan: 83.6, infantMortality: 0.0024, gdpPppUsd: 50070, happiness: 5.9, env: "尖端數位科技、激烈升學職場體系、都會節奏快" },
-  { id: "singapore", name: "新加坡", currency: "S$", avgLifespan: 83.7, infantMortality: 0.0019, gdpPppUsd: 133740, happiness: 6.5, env: "東南亞花園都會、高所得金融航運樞紐" },
-  { id: "canada", name: "加拿大", currency: "C$", avgLifespan: 82.6, infantMortality: 0.0044, gdpPppUsd: 58400, happiness: 7.0, env: "遼闊北方自然、全民健保體系、多元包容社會" },
-  { id: "australia", name: "澳洲", currency: "A$", avgLifespan: 83.3, infantMortality: 0.0031, gdpPppUsd: 65430, happiness: 7.1, env: "陽光海岸大陸、獨特有袋類物種、高生活滿意度" },
-  { id: "germany", name: "德國", currency: "€", avgLifespan: 81.0, infantMortality: 0.0031, gdpPppUsd: 66030, happiness: 6.9, env: "歐洲工業火車頭、社會市場經濟福利、嚴謹工藝" },
-  { id: "france", name: "法國", currency: "€", avgLifespan: 82.5, infantMortality: 0.0035, gdpPppUsd: 58760, happiness: 6.6, env: "人文藝術大國、完善產假與育兒補助福利" },
-  { id: "india", name: "印度", currency: "₹", avgLifespan: 70.4, infantMortality: 0.0270, gdpPppUsd: 9070, happiness: 4.1, env: "世界人口第一大國、多元宗教語言、高經濟成長" },
-  { id: "nigeria", name: "奈及利亞", currency: "₦", avgLifespan: 53.6, infantMortality: 0.0710, gdpPppUsd: 5910, happiness: 4.5, env: "西非第一人口大國、年輕人口眾多、公共醫療緊繃" },
-  { id: "kenya", name: "肯亞", currency: "KSh", avgLifespan: 61.4, infantMortality: 0.0310, gdpPppUsd: 5760, happiness: 4.5, env: "東非野生大遷徙樞紐、薩凡納草甸、農業經濟" },
-  { id: "brazil", name: "巴西", currency: "R$", avgLifespan: 72.8, infantMortality: 0.0130, gdpPppUsd: 18690, happiness: 6.1, env: "亞馬遜綠色心臟、森巴多元文化、貧富不均" }
+  { id: "taiwan", name: "台灣", continent: "亞洲", lat: 23.6978, lng: 120.9605, currency: "NT$", avgLifespan: 81.3, infantMortality: 0.0038, gdpPppUsd: 72490, happiness: 6.5, env: "全民健保、高科技半導體島嶼、教育高度普及" },
+  { id: "japan", name: "日本", continent: "亞洲", lat: 36.2048, lng: 138.2529, currency: "¥", avgLifespan: 84.6, infantMortality: 0.0018, gdpPppUsd: 49530, happiness: 6.1, env: "世界最高壽命國家之一、高齡少子化、治安井然" },
+  { id: "hongkong", name: "香港", continent: "亞洲", lat: 22.3193, lng: 114.1694, currency: "HK$", avgLifespan: 85.2, infantMortality: 0.0017, gdpPppUsd: 69980, happiness: 5.3, env: "高密度國際金融都會、長壽之城、生活步調緊湊" },
+  { id: "china", name: "中國", continent: "亞洲", lat: 35.8617, lng: 104.1954, currency: "¥", avgLifespan: 78.2, infantMortality: 0.0068, gdpPppUsd: 21470, happiness: 5.8, env: "全球製造業重鎮、城鄉發展梯度大、工業化迅速" },
+  { id: "usa", name: "美國", continent: "北美洲", lat: 37.0902, lng: -95.7129, currency: "$", avgLifespan: 77.5, infantMortality: 0.0054, gdpPppUsd: 80410, happiness: 6.9, env: "全球最大經濟體、科研創新中心、所得差距顯著" },
+  { id: "uk", name: "英國", continent: "歐洲", lat: 55.3781, lng: -3.436, currency: "£", avgLifespan: 81.0, infantMortality: 0.0037, gdpPppUsd: 56270, happiness: 6.7, env: "歷史悠久、NHS公醫制度、溫帶海洋島國" },
+  { id: "korea", name: "南韓", continent: "亞洲", lat: 36.5, lng: 127.9, currency: "₩", avgLifespan: 83.6, infantMortality: 0.0024, gdpPppUsd: 50070, happiness: 5.9, env: "尖端數位科技、激烈升學職場體系、都會節奏快" },
+  { id: "singapore", name: "新加坡", continent: "亞洲", lat: 1.3521, lng: 103.8198, currency: "S$", avgLifespan: 83.7, infantMortality: 0.0019, gdpPppUsd: 133740, happiness: 6.5, env: "東南亞花園都會、高所得金融航運樞紐" },
+  { id: "canada", name: "加拿大", continent: "北美洲", lat: 56.1304, lng: -106.3468, currency: "C$", avgLifespan: 82.6, infantMortality: 0.0044, gdpPppUsd: 58400, happiness: 7.0, env: "遼闊北方自然、全民健保體系、多元包容社會" },
+  { id: "australia", name: "澳洲", continent: "大洋洲", lat: -25.2744, lng: 133.7751, currency: "A$", avgLifespan: 83.3, infantMortality: 0.0031, gdpPppUsd: 65430, happiness: 7.1, env: "陽光海岸大陸、獨特有袋類物種、高生活滿意度" },
+  { id: "germany", name: "德國", continent: "歐洲", lat: 51.1657, lng: 10.4515, currency: "€", avgLifespan: 81.0, infantMortality: 0.0031, gdpPppUsd: 66030, happiness: 6.9, env: "歐洲工業火車頭、社會市場經濟福利、嚴謹工藝" },
+  { id: "france", name: "法國", continent: "歐洲", lat: 46.2276, lng: 2.2137, currency: "€", avgLifespan: 82.5, infantMortality: 0.0035, gdpPppUsd: 58760, happiness: 6.6, env: "人文藝術大國、完善產假與育兒補助福利" },
+  { id: "india", name: "印度", continent: "亞洲", lat: 20.5937, lng: 78.9629, currency: "₹", avgLifespan: 70.4, infantMortality: 0.0270, gdpPppUsd: 9070, happiness: 4.1, env: "世界人口第一大國、多元宗教語言、高經濟成長" },
+  { id: "nigeria", name: "奈及利亞", continent: "非洲", lat: 9.082, lng: 8.6753, currency: "₦", avgLifespan: 53.6, infantMortality: 0.0710, gdpPppUsd: 5910, happiness: 4.5, env: "西非第一人口大國、年輕人口眾多、公共醫療緊繃" },
+  { id: "kenya", name: "肯亞", continent: "非洲", lat: -0.0236, lng: 37.9062, currency: "KSh", avgLifespan: 61.4, infantMortality: 0.0310, gdpPppUsd: 5760, happiness: 4.5, env: "東非野生大遷徙樞紐、薩凡納草甸、農業經濟" },
+  { id: "brazil", name: "巴西", continent: "南美洲", lat: -14.235, lng: -51.9253, currency: "R$", avgLifespan: 72.8, infantMortality: 0.0130, gdpPppUsd: 18690, happiness: 6.1, env: "亞馬遜綠色心臟、森巴多元文化、貧富不均" }
 ];
 
 // 出生機率排行榜 (1in8b 真實聯合國 2024 出生統計 + 十兆生物量比例)
