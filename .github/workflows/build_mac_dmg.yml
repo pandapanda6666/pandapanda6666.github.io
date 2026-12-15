@@ -1,0 +1,730 @@
+name: Build macOS DMG
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.zip'
+      - 'ChromeRemoteDesktop/file/mac_icon.png'
+      - '.github/workflows/build_mac_dmg.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-dmg:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Universal Mach-O App Bundle with Key Remapper, Sidebar Hider and Icon
+        run: |
+          mkdir -p dmg_stage
+          APP_PATH="dmg_stage/Google 遠端桌面.app"
+          mkdir -p "$APP_PATH/Contents/MacOS"
+          mkdir -p "$APP_PATH/Contents/Resources/extension"
+
+          # 1. JS/CSS payload: Hide native sidebar button + lock/prevent browser shortcuts + F11 fullscreen
+          cat << 'EOF' > inject_payload.js
+          (function() {
+              if (window.__aiSidebarHiderInstalled) return;
+              window.__aiSidebarHiderInstalled = true;
+              window.__aiForceHideSidebar = null;
+
+              var style = document.createElement('style');
+              style.id = 'ai-mac-hide-style';
+              style.textContent = `
+                  ::-webkit-scrollbar { display: none !important; }
+                  * { -ms-overflow-style: none !important; scrollbar-width: none !important; }
+                  body.ai-in-fullscreen div[jsname="xG34H"],
+                  body.ai-in-fullscreen div[jsname="lkipqd"],
+                  body.ai-in-fullscreen div[jsname="rD5bXc"],
+                  body.ai-in-fullscreen div.DjszHf,
+                  body.ai-in-fullscreen div.QeXcAf,
+                  body.ai-in-fullscreen [data-ai-native-tab="1"],
+                  body.ai-in-fullscreen [aria-label*="開啟選項"]:not([id^="ai-"]),
+                  body.ai-in-fullscreen [aria-label*="Open options" i]:not([id^="ai-"]),
+                  body.ai-in-fullscreen [aria-label*="Session options" i]:not([id^="ai-"]),
+                  body.ai-in-fullscreen [aria-label*="控制選項"]:not([id^="ai-"]),
+                  body.ai-in-fullscreen [data-tooltip*="開啟選項"]:not([id^="ai-"]),
+                  body.ai-in-fullscreen [data-tooltip*="Open options" i]:not([id^="ai-"]) {
+                      display: none !important;
+                      visibility: hidden !important;
+                      opacity: 0 !important;
+                      pointer-events: none !important;
+                      width: 0 !important;
+                      height: 0 !important;
+                      overflow: hidden !important;
+                      position: fixed !important;
+                      right: -9999px !important;
+                  }
+              `;
+              (document.head || document.documentElement).appendChild(style);
+
+              function isMacFullscreen() {
+                  if (window.__aiForceHideSidebar === true) return true;
+                  if (window.__aiForceHideSidebar === false) return false;
+                  if (document.fullscreenElement || document.webkitFullscreenElement) return true;
+                  if (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) return true;
+                  if (window.screen && window.innerHeight >= window.screen.height - 45 && window.innerWidth >= window.screen.width - 10) return true;
+                  return false;
+              }
+
+              function isConnected() {
+                  var href = window.location.href || '';
+                  if (href.indexOf('/session/') !== -1) return true;
+                  if (document.querySelector('remoting-client, canvas.remoting-client-canvas')) return true;
+                  return false;
+              }
+
+              function collectTabs(connected) {
+                  var results = [];
+                  var seen = new Set();
+                  function addEl(el) {
+                      if (!el || seen.has(el)) return;
+                      seen.add(el);
+                      el.setAttribute('data-ai-native-tab', '1');
+                      results.push(el);
+                  }
+                  var selectors = [
+                      'div[jsname="xG34H"]', 'div[jsname="lkipqd"]', 'div[jsname="rD5bXc"]',
+                      'div.DjszHf', 'div.QeXcAf', '[data-ai-native-tab="1"]',
+                      '[aria-label*="開啟選項"]', '[aria-label*="Open options" i]',
+                      '[aria-label*="Session options" i]', '[aria-label*="控制選項"]',
+                      '[data-tooltip*="開啟選項"]', '[data-tooltip*="Open options" i]'
+                  ];
+                  function scan(root) {
+                      if (!root || !root.querySelectorAll) return;
+                      for (var i = 0; i < selectors.length; i++) {
+                          try {
+                              var list = root.querySelectorAll(selectors[i]);
+                              for (var j = 0; j < list.length; j++) addEl(list[j]);
+                          } catch (e) {}
+                      }
+                      if (connected) {
+                          try {
+                              var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+                              var cands = root.querySelectorAll('div[role="button"], button, div[jsaction], div[jsname]');
+                              for (var c = 0; c < cands.length; c++) {
+                                  var cand = cands[c];
+                                  if (seen.has(cand)) continue;
+                                  var st = window.getComputedStyle(cand);
+                                  if (st.position !== 'fixed' && st.position !== 'absolute') continue;
+                                  var rect = cand.getBoundingClientRect();
+                                  if (rect.width > 0 && rect.width <= 96 && rect.height >= 24 && rect.height <= 140) {
+                                      if (rect.right >= vw - 12 && rect.left >= vw - 110) {
+                                          addEl(cand);
+                                      }
+                                  }
+                              }
+                          } catch (e) {}
+                      }
+                      try {
+                          var all = root.querySelectorAll('*');
+                          for (var k = 0; k < all.length; k++) {
+                              if (all[k].shadowRoot) scan(all[k].shadowRoot);
+                          }
+                      } catch (e) {}
+                  }
+                  scan(document);
+                  return results;
+              }
+
+              function lockKeys() {
+                  if (navigator.keyboard && navigator.keyboard.lock) {
+                      try {
+                          navigator.keyboard.lock([
+                              'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight',
+                              'ControlLeft', 'ControlRight', 'Tab', 'Escape',
+                              'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12',
+                              'CapsLock'
+                          ]).catch(function() {});
+                      } catch (e) {}
+                  }
+              }
+
+              function applyHide() {
+                  if (!document.body) return;
+                  var conn = isConnected();
+                  var hide = isMacFullscreen() || conn;
+                  var tabs = collectTabs(conn);
+                  if (hide) {
+                      document.body.classList.add('ai-in-fullscreen');
+                      for (var i = 0; i < tabs.length; i++) {
+                          tabs[i].style.setProperty('display', 'none', 'important');
+                          tabs[i].style.setProperty('visibility', 'hidden', 'important');
+                          tabs[i].style.setProperty('opacity', '0', 'important');
+                          tabs[i].style.setProperty('pointer-events', 'none', 'important');
+                      }
+                  } else {
+                      document.body.classList.remove('ai-in-fullscreen');
+                      for (var j = 0; j < tabs.length; j++) {
+                          tabs[j].style.removeProperty('display');
+                          tabs[j].style.removeProperty('visibility');
+                          tabs[j].style.removeProperty('opacity');
+                          tabs[j].style.removeProperty('pointer-events');
+                      }
+                  }
+                  if (isMacFullscreen()) lockKeys();
+              }
+
+              // Toggle sidebar visibility with Ctrl+Shift+0 / Ctrl+Shift+ArrowDown
+              window.addEventListener('keydown', function(e) {
+                  if (e.ctrlKey && e.shiftKey && (e.code === 'Numpad0' || e.code === 'Digit0' || e.code === 'ArrowDown')) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      var currentlyHidden = document.body && document.body.classList.contains('ai-in-fullscreen');
+                      window.__aiForceHideSidebar = !currentlyHidden;
+                      applyHide();
+                      return;
+                  }
+                  // F11: Toggle Chrome browser fullscreen
+                  if (e.code === 'F11' || e.key === 'F11' || e.keyCode === 122) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+                          var el = document.documentElement;
+                          var req = el.requestFullscreen || el.webkitRequestFullscreen;
+                          if (req) { try { req.call(el).then(lockKeys).catch(function(){}); } catch(err){} }
+                      } else {
+                          var ex = document.exitFullscreen || document.webkitExitFullscreen;
+                          if (ex) { try { ex.call(document); } catch(err){} }
+                      }
+                      return;
+                  }
+                  // Prevent browser-native shortcuts when connected so remote Windows gets them
+                  if (isConnected()) {
+                      if (e.ctrlKey && ['KeyW','KeyT','KeyN','KeyR','KeyP','KeyF','KeyS','KeyA'].indexOf(e.code) !== -1) {
+                          e.preventDefault();
+                      }
+                      if (e.metaKey && ['KeyR','KeyE','KeyD','KeyL','KeyW','KeyT','KeyN','KeyQ','KeyS'].indexOf(e.code) !== -1) {
+                          e.preventDefault();
+                      }
+                      if (e.code === 'F5') {
+                          e.preventDefault();
+                      }
+                  }
+              }, true);
+
+              setInterval(applyHide, 600);
+              window.addEventListener('resize', applyHide);
+              document.addEventListener('fullscreenchange', applyHide);
+              document.addEventListener('webkitfullscreenchange', applyHide);
+              try {
+                  var scheduled = false;
+                  var obs = new MutationObserver(function() {
+                      if (!scheduled) {
+                          scheduled = true;
+                          setTimeout(function() { scheduled = false; applyHide(); }, 50);
+                      }
+                  });
+                  if (document.body) {
+                      obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+                  }
+              } catch (e) {}
+              applyHide();
+          })();
+          EOF
+
+          # Install as Chrome Extension inside bundle
+          cp inject_payload.js "$APP_PATH/Contents/Resources/extension/content.js"
+          cat << 'EOF' > "$APP_PATH/Contents/Resources/extension/manifest.json"
+          {
+            "manifest_version": 3,
+            "name": "Google Remote Desktop Sidebar Hider",
+            "version": "1.50",
+            "content_scripts": [
+              {
+                "matches": ["https://remotedesktop.google.com/*"],
+                "js": ["content.js"],
+                "run_at": "document_end"
+              }
+            ]
+          }
+          EOF
+
+          # Generate C header with JSON-escaped inject_payload.js for CDP fallback
+          python3 -c '
+          import json
+          with open("inject_payload.js", "r", encoding="utf-8") as f:
+              js = f.read()
+          p1 = json.dumps({"id": 1, "method": "Page.enable"})
+          p2 = json.dumps({"id": 2, "method": "Page.addScriptToEvaluateOnNewDocument", "params": {"source": js}})
+          p3 = json.dumps({"id": 3, "method": "Runtime.evaluate", "params": {"expression": js}})
+          with open("cdp_payload.h", "w", encoding="utf-8") as out:
+              out.write(f"static const char *CDP_MSG_1 = {json.dumps(p1)};\n")
+              out.write(f"static const char *CDP_MSG_2 = {json.dumps(p2)};\n")
+              out.write(f"static const char *CDP_MSG_3 = {json.dumps(p3)};\n")
+          '
+
+          # 2. Native Objective-C++ Universal Binary: Launcher + CDP Injector + OS-level CGEventTap Key Remapper
+          cat << 'EOF' > launcher.mm
+          #import <Cocoa/Cocoa.h>
+          #import <ApplicationServices/ApplicationServices.h>
+          #import <IOKit/hidsystem/IOLLEvent.h>
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+          #include <unistd.h>
+          #include <limits.h>
+          #include <sys/stat.h>
+          #include <sys/socket.h>
+          #include <netinet/in.h>
+          #include <arpa/inet.h>
+          #include <mach-o/dyld.h>
+          #include <Carbon/Carbon.h>
+          #include "cdp_payload.h"
+
+          #define CDP_PORT 19229
+
+          static CFMachPortRef g_eventTap = NULL;
+          static NSString *g_browserAppName = nil;
+          static BOOL g_leftShiftOnlyPending = NO;
+
+          static int dir_exists(const char *path) {
+              struct stat st;
+              return (stat(path, &st) == 0 && S_ISDIR(st.st_mode));
+          }
+
+          static int connect_local(int port) {
+              int fd = socket(AF_INET, SOCK_STREAM, 0);
+              if (fd < 0) return -1;
+              struct sockaddr_in addr;
+              memset(&addr, 0, sizeof(addr));
+              addr.sin_family = AF_INET;
+              addr.sin_port = htons((uint16_t)port);
+              addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+              if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+                  close(fd);
+                  return -1;
+              }
+              return fd;
+          }
+
+          static int ws_send_text(int fd, const char *msg) {
+              size_t len = strlen(msg);
+              unsigned char hdr[14];
+              size_t hlen = 0;
+              hdr[0] = 0x81;
+              if (len <= 125) {
+                  hdr[1] = (unsigned char)(0x80 | len);
+                  hlen = 2;
+              } else if (len <= 65535) {
+                  hdr[1] = 0xFE;
+                  hdr[2] = (unsigned char)((len >> 8) & 0xFF);
+                  hdr[3] = (unsigned char)(len & 0xFF);
+                  hlen = 4;
+              } else {
+                  return -1;
+              }
+              unsigned char mask[4] = {0x37, 0x9A, 0x5C, 0xE1};
+              memcpy(hdr + hlen, mask, 4);
+              hlen += 4;
+
+              unsigned char *buf = (unsigned char *)malloc(hlen + len);
+              if (!buf) return -1;
+              memcpy(buf, hdr, hlen);
+              for (size_t i = 0; i < len; i++) {
+                  buf[hlen + i] = ((unsigned char)msg[i]) ^ mask[i % 4];
+              }
+              size_t total = hlen + len;
+              size_t sent = 0;
+              while (sent < total) {
+                  ssize_t n = send(fd, buf + sent, total - sent, 0);
+                  if (n <= 0) { free(buf); return -1; }
+                  sent += (size_t)n;
+              }
+              free(buf);
+              return 0;
+          }
+
+          static void inject_cdp_target(const char *ws_path) {
+              int fd = connect_local(CDP_PORT);
+              if (fd < 0) return;
+              char req[1024];
+              snprintf(req, sizeof(req),
+                  "GET %s HTTP/1.1\r\n"
+                  "Host: 127.0.0.1:%d\r\n"
+                  "Upgrade: websocket\r\n"
+                  "Connection: Upgrade\r\n"
+                  "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                  "Sec-WebSocket-Version: 13\r\n\r\n",
+                  ws_path, CDP_PORT);
+              send(fd, req, strlen(req), 0);
+              char resp[2048];
+              ssize_t n = recv(fd, resp, sizeof(resp) - 1, 0);
+              if (n > 0) {
+                  resp[n] = '\0';
+                  if (strstr(resp, "101") != NULL) {
+                      ws_send_text(fd, CDP_MSG_1);
+                      ws_send_text(fd, CDP_MSG_2);
+                      ws_send_text(fd, CDP_MSG_3);
+                      usleep(150000);
+                  }
+              }
+              close(fd);
+          }
+
+          static int try_inject_all_pages(void) {
+              int fd = connect_local(CDP_PORT);
+              if (fd < 0) return 0;
+              const char *req = "GET /json/list HTTP/1.1\r\nHost: 127.0.0.1:19229\r\nConnection: close\r\n\r\n";
+              send(fd, req, strlen(req), 0);
+              char buf[32768];
+              size_t total = 0;
+              ssize_t n;
+              while (total < sizeof(buf) - 1 && (n = recv(fd, buf + total, sizeof(buf) - 1 - total, 0)) > 0) {
+                  total += (size_t)n;
+              }
+              buf[total] = '\0';
+              close(fd);
+
+              int injected = 0;
+              char *p = buf;
+              while ((p = strstr(p, "\"webSocketDebuggerUrl\"")) != NULL) {
+                  char *ws = strstr(p, "ws://127.0.0.1:");
+                  if (!ws) break;
+                  char *slash = strchr(ws + 15, '/');
+                  if (!slash) break;
+                  char *endq = strchr(slash, '"');
+                  if (!endq) break;
+                  size_t plen = (size_t)(endq - slash);
+                  if (plen < 512) {
+                      char ws_path[512];
+                      memcpy(ws_path, slash, plen);
+                      ws_path[plen] = '\0';
+                      inject_cdp_target(ws_path);
+                      injected++;
+                  }
+                  p = endq + 1;
+              }
+              return injected;
+          }
+
+          static BOOL is_our_remote_window_active(void) {
+              @autoreleasepool {
+                  NSRunningApplication *front = [[NSWorkspace sharedWorkspace] frontmostApplication];
+                  if (!front) return NO;
+                  NSString *name = front.localizedName;
+                  if (!name || !g_browserAppName) return NO;
+                  if (![name containsString:g_browserAppName] && ![g_browserAppName containsString:name]) {
+                      return NO;
+                  }
+                  // Verify front window belongs to Chrome Remote Desktop
+                  CFArrayRef winList = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+                  if (!winList) return NO;
+                  BOOL matched = NO;
+                  pid_t fpid = front.processIdentifier;
+                  CFIndex count = CFArrayGetCount(winList);
+                  for (CFIndex i = 0; i < count; i++) {
+                      NSDictionary *win = (__bridge NSDictionary *)CFArrayGetValueAtIndex(winList, i);
+                      NSNumber *wpid = win[(id)kCGWindowOwnerPID];
+                      if (wpid && wpid.intValue == fpid) {
+                          NSString *title = win[(id)kCGWindowName];
+                          if (title && ([title containsString:@"Chrome Remote Desktop"] || [title containsString:@"Google 遠端桌面"] || [title containsString:@"remotedesktop.google.com"])) {
+                              matched = YES;
+                              break;
+                          }
+                      }
+                  }
+                  CFRelease(winList);
+                  return matched;
+              }
+          }
+
+          static BOOL is_browser_still_running(void) {
+              int fd = connect_local(CDP_PORT);
+              if (fd >= 0) {
+                  close(fd);
+                  return YES;
+              }
+              return NO;
+          }
+
+          static void send_virtual_key(CGKeyCode vk, CGEventFlags flags) {
+              CGEventRef down = CGEventCreateKeyboardEvent(NULL, vk, true);
+              CGEventRef up = CGEventCreateKeyboardEvent(NULL, vk, false);
+              if (down) {
+                  CGEventSetFlags(down, flags);
+                  CGEventPost(kCGSessionEventTap, down);
+                  CFRelease(down);
+              }
+              if (up) {
+                  CGEventSetFlags(up, flags);
+                  CGEventPost(kCGSessionEventTap, up);
+                  CFRelease(up);
+              }
+          }
+
+          static CGEventFlags remap_modifier_flags(CGEventFlags orig) {
+              CGEventFlags res = orig & ~(
+                  kCGEventFlagMaskCommand | kCGEventFlagMaskAlternate | kCGEventFlagMaskControl |
+                  kCGEventFlagMaskSecondaryFn |
+                  NX_DEVICELCMDKEYMASK | NX_DEVICERCMDKEYMASK |
+                  NX_DEVICELALTKEYMASK | NX_DEVICERALTKEYMASK |
+                  NX_DEVICELCTLKEYMASK | NX_DEVICERCTLKEYMASK
+              );
+
+              // Left Control -> Control
+              if (orig & NX_DEVICELCTLKEYMASK) {
+                  res |= kCGEventFlagMaskControl | NX_DEVICELCTLKEYMASK;
+              }
+              // Right Control -> Right Control
+              if (orig & NX_DEVICERCTLKEYMASK) {
+                  res |= kCGEventFlagMaskControl | NX_DEVICERCTLKEYMASK;
+              }
+              // Left Option -> Win key (Meta / Command in browser)
+              if (orig & NX_DEVICELALTKEYMASK) {
+                  res |= kCGEventFlagMaskCommand | NX_DEVICELCMDKEYMASK;
+              }
+              // Right Option -> Right Alt
+              if (orig & NX_DEVICERALTKEYMASK) {
+                  res |= kCGEventFlagMaskAlternate | NX_DEVICERALTKEYMASK;
+              }
+              // Left Command -> Alt
+              if (orig & NX_DEVICELCMDKEYMASK) {
+                  res |= kCGEventFlagMaskAlternate | NX_DEVICELALTKEYMASK;
+              }
+              // Right Command -> Fn
+              if (orig & NX_DEVICERCMDKEYMASK) {
+                  res |= kCGEventFlagMaskSecondaryFn;
+              }
+              return res;
+          }
+
+          static CGEventRef key_tap_callback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *refcon) {
+              if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+                  if (g_eventTap) CGEventTapEnable(g_eventTap, true);
+                  return event;
+              }
+
+              if (!is_our_remote_window_active()) {
+                  g_leftShiftOnlyPending = NO;
+                  return event;
+              }
+
+              CGEventFlags origFlags = CGEventGetFlags(event);
+
+              if (type == kCGEventFlagsChanged) {
+                  CGKeyCode kc = (CGKeyCode)CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode);
+
+                  // Left Shift single-tap detection -> toggle IME
+                  if (kc == kVK_Shift) {
+                      BOOL shiftDown = (origFlags & NX_DEVICELSHIFTKEYMASK) != 0;
+                      if (shiftDown) {
+                          g_leftShiftOnlyPending = YES;
+                      } else if (g_leftShiftOnlyPending) {
+                          g_leftShiftOnlyPending = NO;
+                          // Send Shift key tap to remote Windows (switches IME in Windows)
+                          send_virtual_key(kVK_Shift, 0);
+                      }
+                      return event;
+                  } else {
+                      g_leftShiftOnlyPending = NO;
+                  }
+
+                  // Caps Lock -> block macOS IME switch, keep pure Caps Lock
+                  if (kc == kVK_CapsLock) {
+                      CGEventSetFlags(event, remap_modifier_flags(origFlags));
+                      return event;
+                  }
+
+                  // Remap Left Command (0x37) <-> Left Option (0x3A), Right Command (0x36) -> Fn
+                  if (kc == kVK_Command) {
+                      CGEventSetIntegerValueField(event, kCGKeyboardEventKeycode, kVK_Option);
+                  } else if (kc == kVK_Option) {
+                      CGEventSetIntegerValueField(event, kCGKeyboardEventKeycode, kVK_Command);
+                  } else if (kc == kVK_RightCommand) {
+                      CGEventSetIntegerValueField(event, kCGKeyboardEventKeycode, kVK_Function);
+                  }
+
+                  CGEventSetFlags(event, remap_modifier_flags(origFlags));
+                  return event;
+              }
+
+              if (type == kCGEventKeyDown || type == kCGEventKeyUp) {
+                  g_leftShiftOnlyPending = NO;
+                  CGKeyCode kc = (CGKeyCode)CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode);
+                  CGEventFlags remapped = remap_modifier_flags(origFlags);
+
+                  // F11 -> Toggle Chrome browser fullscreen (Ctrl+Cmd+F)
+                  if (kc == kVK_F11) {
+                      if (type == kCGEventKeyDown) {
+                          send_virtual_key(kVK_ANSI_F, kCGEventFlagMaskControl | kCGEventFlagMaskCommand);
+                      }
+                      return NULL;
+                  }
+
+                  // Apply remapped modifier flags so macOS shortcuts (Cmd+Tab, Cmd+W, Opt+R/E/D/L, Ctrl+Arrows) are blocked
+                  CGEventSetFlags(event, remapped);
+                  return event;
+              }
+
+              return event;
+          }
+
+          int main(int argc, char *argv[]) {
+              @autoreleasepool {
+                  char exe_path[PATH_MAX];
+                  uint32_t size = sizeof(exe_path);
+                  char ext_dir[PATH_MAX] = "";
+                  if (_NSGetExecutablePath(exe_path, &size) == 0) {
+                      char *last_slash = strrchr(exe_path, '/');
+                      if (last_slash) {
+                          *last_slash = '\0';
+                          snprintf(ext_dir, sizeof(ext_dir), "%s/../Resources/extension", exe_path);
+                      }
+                  }
+
+                  const char *home = getenv("HOME");
+                  char profile_dir[PATH_MAX];
+                  snprintf(profile_dir, sizeof(profile_dir), "%s/Library/Application Support/GoogleRemoteDesktopProfile", home ? home : "/tmp");
+
+                  const char *browser = NULL;
+                  if (dir_exists("/Applications/Google Chrome.app")) browser = "Google Chrome";
+                  else if (dir_exists("/Applications/Microsoft Edge.app")) browser = "Microsoft Edge";
+                  else if (dir_exists("/Applications/Brave Browser.app")) browser = "Brave Browser";
+                  else if (dir_exists("/Applications/Chromium.app")) browser = "Chromium";
+
+                  if (!browser) {
+                      return system("open \"https://remotedesktop.google.com/access\"");
+                  }
+                  g_browserAppName = [NSString stringWithUTF8String:browser];
+
+                  char cmd[PATH_MAX * 3];
+                  snprintf(cmd, sizeof(cmd),
+                      "open -na \"%s\" --args "
+                      "--app=\"https://remotedesktop.google.com/access\" "
+                      "--user-data-dir=\"%s\" "
+                      "--remote-debugging-port=%d "
+                      "--load-extension=\"%s\" "
+                      "--no-first-run --no-default-browser-check",
+                      browser, profile_dir, CDP_PORT, ext_dir);
+                  system(cmd);
+
+                  // Wait & inject sidebar hider script via CDP
+                  for (int i = 0; i < 40; i++) {
+                      usleep(300000);
+                      if (try_inject_all_pages() > 0) break;
+                  }
+
+                  // Request Accessibility permission if needed for OS-level key interception
+                  NSDictionary *opts = @{(__bridge id)kAXTrustedCheckOptionPrompt: @YES};
+                  BOOL trusted = AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts);
+
+                  if (trusted) {
+                      CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp) | CGEventMaskBit(kCGEventFlagsChanged);
+                      g_eventTap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask, key_tap_callback, NULL);
+                      if (g_eventTap) {
+                          CFRunLoopSourceRef src = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, g_eventTap, 0);
+                          CFRunLoopAddSource(CFRunLoopGetCurrent(), src, kCFRunLoopCommonModes);
+                          CGEventTapEnable(g_eventTap, true);
+                          CFRelease(src);
+
+                          // Monitor browser exit so this helper terminates cleanly
+                          [NSTimer scheduledTimerWithTimeInterval:3.0 repeats:YES block:^(NSTimer *t) {
+                              static int missCount = 0;
+                              if (!is_browser_still_running()) {
+                                  missCount++;
+                                  if (missCount >= 2) {
+                                      CFRunLoopStop(CFRunLoopGetCurrent());
+                                  }
+                              } else {
+                                  missCount = 0;
+                                  try_inject_all_pages();
+                              }
+                          }];
+                          CFRunLoopRun();
+                      }
+                  }
+              }
+              return 0;
+          }
+          EOF
+          clang++ -O2 -Wall -fobjc-arc -arch arm64 -arch x86_64 launcher.mm \
+            -framework Cocoa -framework ApplicationServices -framework Carbon \
+            -o "$APP_PATH/Contents/MacOS/GoogleRemoteDesktop"
+          chmod +x "$APP_PATH/Contents/MacOS/GoogleRemoteDesktop"
+
+          # 3. Info.plist (v1.50, LSUIElement=true so no duplicate Dock icon for helper)
+          cat << 'EOF' > "$APP_PATH/Contents/Info.plist"
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleExecutable</key>
+              <string>GoogleRemoteDesktop</string>
+              <key>CFBundleIconFile</key>
+              <string>applet</string>
+              <key>CFBundleIdentifier</key>
+              <string>com.pandapanda.googleremotedesktop</string>
+              <key>CFBundleName</key>
+              <string>Google 遠端桌面</string>
+              <key>CFBundleDisplayName</key>
+              <string>Google 遠端桌面</string>
+              <key>CFBundlePackageType</key>
+              <string>APPL</string>
+              <key>CFBundleShortVersionString</key>
+              <string>1.50</string>
+              <key>CFBundleVersion</key>
+              <string>1.50</string>
+              <key>LSMinimumSystemVersion</key>
+              <string>11.0</string>
+              <key>LSUIElement</key>
+              <true/>
+              <key>NSHighResolutionCapable</key>
+              <true/>
+          </dict>
+          </plist>
+          EOF
+
+          # 4. High-res multi-size Retina .icns
+          if [ -f "ChromeRemoteDesktop/file/mac_icon.png" ]; then
+            mkdir -p MyIcon.iconset
+            SRC="ChromeRemoteDesktop/file/mac_icon.png"
+            sips -z 16 16     "$SRC" --out MyIcon.iconset/icon_16x16.png
+            sips -z 32 32     "$SRC" --out MyIcon.iconset/icon_16x16@2x.png
+            sips -z 32 32     "$SRC" --out MyIcon.iconset/icon_32x32.png
+            sips -z 64 64     "$SRC" --out MyIcon.iconset/icon_32x32@2x.png
+            sips -z 128 128   "$SRC" --out MyIcon.iconset/icon_128x128.png
+            sips -z 256 256   "$SRC" --out MyIcon.iconset/icon_128x128@2x.png
+            sips -z 256 256   "$SRC" --out MyIcon.iconset/icon_256x256.png
+            sips -z 512 512   "$SRC" --out MyIcon.iconset/icon_256x256@2x.png
+            sips -z 512 512   "$SRC" --out MyIcon.iconset/icon_512x512.png
+            cp "$SRC"                     MyIcon.iconset/icon_512x512@2x.png
+            iconutil -c icns MyIcon.iconset -o "$APP_PATH/Contents/Resources/applet.icns"
+          fi
+
+          # Ad-hoc code sign the bundle
+          codesign --force --deep --sign - "$APP_PATH"
+
+          # Update macOS zip with signed Universal Binary
+          (cd dmg_stage && zip -r -y "../ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.zip" "Google 遠端桌面.app")
+
+          # Add /Applications drag-and-drop shortcut for DMG
+          ln -s /Applications dmg_stage/Applications
+
+      - name: Create Compressed UDZO DMG
+        run: |
+          rm -f ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.dmg
+          hdiutil create \
+            -volname "Google 遠端桌面 v1.50" \
+            -srcfolder dmg_stage \
+            -ov \
+            -format UDZO \
+            ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.dmg
+          ls -lh ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.dmg
+
+      - name: Commit and Push DMG
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.dmg ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.zip
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: build macOS v1.50 Universal DMG with CGEventTap key remapper [skip ci]"
+            git push
+          else
+            echo "No changes to commit."
+          fi
