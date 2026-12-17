@@ -209,6 +209,18 @@ table.lifespan{border-collapse:collapse;width:100%}
 table.lifespan th,table.lifespan td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;font-size:15px;line-height:1.5;vertical-align:top}
 table.lifespan th{color:var(--muted);font-size:13px;white-space:nowrap}
 #advancedControls{display:none}
+.compare-picker{margin:10px 16px 4px;border:1px solid var(--gold);border-radius:14px;background:#16211c;padding:12px 16px}
+.compare-picker summary{cursor:pointer;font-size:16px;font-weight:800}
+.compare-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.compare-tools input[type=search]{min-width:200px;flex:1}
+.compare-count{color:var(--gold);font-weight:800}
+.life-list{max-height:300px}
+.life-list .meta{display:block;color:var(--muted);font-size:12px}
+.compare-sort{margin:8px 0}
+.compare-row.compact{display:grid;grid-template-columns:minmax(110px,180px) minmax(120px,1fr) minmax(130px,220px) auto;gap:10px;align-items:center;margin:0 0 7px}
+.compare-row.compact .compare-track{margin-top:0}
+.compare-row.compact .compare-ends{margin-top:0;font-size:12.5px}
+@media(max-width:700px){.compare-row.compact{grid-template-columns:1fr auto}.compare-row.compact .compare-track{grid-column:1/-1;order:3}.compare-row.compact .compare-ends{grid-column:1/-1;order:4}}
 .compare-box{margin:14px 16px 4px;padding:14px 16px;border:1px solid var(--gold);border-radius:14px;background:#16211c}
 .compare-box h3{margin:0 0 12px;font-size:17px}
 .compare-row{margin:0 0 16px}
@@ -297,17 +309,27 @@ table.lifespan th{color:var(--muted);font-size:13px;white-space:nowrap}
 </header>
 <main>
  <section class="page active" id="page-timeline">
-  <div class="note">相對紀年：火星加入雷族為 Day 1，古代事件為負數；每年 360 天、每季 90 天（新葉季、綠葉季、落葉季、禿葉季）、每月亮 30 天。原著無西元紀年，天數為粉絲整理之相對估算。預設是簡潔模式：看一位角色的一生，或用「加入比較」把多位角色的一生用同一時間尺度並排比較。分區甘特與標記色帶收在「進階檢視」裡。</div>
+  <div class="note">相對紀年：火星加入雷族為 Day 1，古代事件為負數；每年 360 天、每季 90 天（新葉季、綠葉季、落葉季、禿葉季）、每月亮 30 天。原著無西元紀年，天數為粉絲整理之相對估算。預設是簡潔模式：看一位角色的一生，或在下方勾選很多位角色，用同一時間尺度並排比較（勾選沒有上限）。分區甘特與標記色帶收在「進階檢視」裡。</div>
   <div class="controls">
    <label>看誰的一生<select id="simpleCharSelect"></select></label>
-   <label>加入比較<select id="compareCharSelect"></select></label>
-   <button class="btn" id="compareAddBtn">＋ 比較這位</button>
    <label>時間範圍<select id="lowerScale"><option value="year">年</option><option value="season" selected>季節</option><option value="moon">月亮</option><option value="day">具體天數</option></select></label>
    <button class="btn" id="advancedToggle" aria-expanded="false">進階檢視：關</button>
   </div>
+  <details class="compare-picker" id="comparePicker" open>
+   <summary>勾選比較（勾選就是為了同時比很多位，沒有上限）</summary>
+   <div class="compare-tools">
+    <input id="compareSearch" type="search" placeholder="搜尋角色名字篩選清單（繁中／英文／舊名）">
+    <button class="btn" id="compareSelectFiltered">全選目前篩選</button>
+    <button class="btn" id="compareSelectAll">全選全部角色</button>
+    <button class="btn" id="compareClear">清除勾選</button>
+    <label><input type="checkbox" id="compareOnlySelected"> 只看已勾選</label>
+    <span class="compare-count" id="compareCount"></span>
+   </div>
+   <p class="muted" style="margin:4px 0">勾幾位就比幾位，資料再多也一樣：先搜尋篩選，再全選目前篩選，就能一次勾進一整批。比較表在下方，同一時間尺度並排。</p>
+   <div class="life-list" id="lifeList"></div>
+  </details>
   <div class="controls" id="advancedControls">
    <label>上層分區<select id="upperMode"><option value="arc">部曲分區</option><option value="era">領地時代</option><option value="generation">主角世代</option></select></label>
-   <details class="life-pick"><summary>多角色比較（可複選）</summary><div class="life-list" id="lifeList"></div></details>
    <button class="btn" id="clearFilters">清除全部標記</button>
   </div>
   <div id="timeline"></div>
@@ -374,7 +396,15 @@ table.lifespan th{color:var(--muted);font-size:13px;white-space:nowrap}
  <section class="page" id="page-ai">
   <div class="ai-wrap">
    <h2>AI 預測與對話</h2>
-   <div class="note">這是依本網站資料庫（角色生卒、族群、親屬、事件、書籍）在你的裝置上即時推估的粉絲預測，不是官方劇情，機率是模型估算，不是保證。普通問題也會直接查資料庫回答。</div>
+   <div class="note">這裡跑的是真正的 AI 語言模型（Qwen2.5，透過 Transformers.js 在你的瀏覽器裡運算），不是資料庫查詢也不是寫死的規則。網站資料庫只提供事實背景給模型參考，回答與機率都由模型生成。第一次使用要下載模型（約 0.5 到 1 GB，瀏覽器會快取），有 WebGPU 會快很多。模型小、可能講錯，預測不是官方劇情，機率是模型估算。</div>
+   <div class="ai-actions">
+    <label>AI 模型<select id="aiModelSelect">
+     <option value="onnx-community/Qwen2.5-1.5B-Instruct" selected>Qwen2.5 1.5B（較聰明，下載較大）</option>
+     <option value="onnx-community/Qwen2.5-0.5B-Instruct">Qwen2.5 0.5B（較快，下載較小）</option>
+    </select></label>
+    <button class="btn" id="aiLoadBtn">載入 AI 模型</button>
+    <span class="muted" id="aiModelStatus">模型尚未載入，按載入或直接送出問題會自動載入。</span>
+   </div>
    <div class="ai-actions">
     <button class="btn primary" id="aiFutureBtn">預測未來五件事</button>
     <button class="btn" id="aiFutureAgainBtn">換一個情境再預測</button>
@@ -393,7 +423,7 @@ table.lifespan th{color:var(--muted);font-size:13px;white-space:nowrap}
    </div>
    <div id="aiChat" aria-live="polite"></div>
    <div class="ai-inputrow">
-    <input id="aiInput" type="text" placeholder="問預測、選項機率，或查資料庫" autocomplete="off">
+    <input id="aiInput" type="text" placeholder="問 AI 模型：預測、選項機率，或普通問題" autocomplete="off">
     <button class="btn primary" id="aiSend">送出</button>
    </div>
   </div>
@@ -581,8 +611,10 @@ $("lowerScale").onchange=e=>{scale=e.target.value;renderTimeline();};
 $("tlPrev").onclick=()=>goToDay(centerDay-SPANS[scale]*.7);
 $("tlNext").onclick=()=>goToDay(centerDay+SPANS[scale]*.7);
 document.querySelectorAll("[data-jump]").forEach(b=>b.onclick=()=>goToDay(Number(b.dataset.jump)));
-$("lifeList").innerHTML=WARRIORS_DB.characters.map(c=>'<label><input type="checkbox" value="'+c.characterId+'"'+(lifeChars.has(c.characterId)?" checked":"")+'> '+esc(c.name)+'</label>').join("");
-$("lifeList").addEventListener("change",e=>{if(e.target.checked)focusLife(e.target.value,false);else removeLife(e.target.value);renderTimeline();});
+$("lifeList").addEventListener("change",e=>{
+ if(e.target.checked)lifeChars.add(e.target.value);else lifeChars.delete(e.target.value);
+ updateCompareCount();renderTimeline();
+});
 /* ---------- drawer & event ---------- */
 function openDrawer(html){$("drawer").innerHTML='<button class="btn" id="drawerClose">關閉 ✕</button>'+html;$("drawerWrap").classList.add("open");
  $("drawerClose").onclick=closeDrawer;}
@@ -658,11 +690,11 @@ function showChar(id){
  window.scrollTo({top:0,behavior:"smooth"});
 }
 function backChars(){$("charDetail").style.display="none";$("charHome").style.display="block";}
-function syncLifeBoxes(){document.querySelectorAll("#lifeList input").forEach(b=>b.checked=lifeChars.has(b.value));}
+function syncLifeBoxes(){document.querySelectorAll("#lifeList input").forEach(b=>b.checked=lifeChars.has(b.value));if(window.updateCompareCount)updateCompareCount();}
 function focusLife(id,only){
  if(only)lifeChars.clear();
  const rest=[...lifeChars].filter(x=>x!==id);
- lifeChars.clear();lifeChars.add(id);rest.slice(0,7).forEach(x=>lifeChars.add(x));
+ lifeChars.clear();lifeChars.add(id);rest.forEach(x=>lifeChars.add(x));
  syncLifeBoxes();
  const c=CHARS[id];const b=c.birthDay==null?(c.milestones.length?Math.min(...c.milestones.map(m=>m.day)):centerDay):c.birthDay;
  centerDay=b+SPANS[scale]*0.35;
@@ -1141,9 +1173,9 @@ function renderTimeline(){
  }
  h+='<div class="tl-rowlabel tl-rowlabel2">角色的一生（出生 → 死亡，圓點為人生節點）</div>';
  if(lifeChars.size)h+='<div class="tl-legend" id="lifeChips">目前顯示：'+[...lifeChars].map(id=>'<span class="chip">'+esc(CHARS[id].name)+'<button data-life-remove="'+id+'" title="移除">✕</button></span>').join("")+'<button class="btn" data-life-clear="1" style="padding:2px 10px">全部清除</button></div>';
- const lifeIds=[...lifeChars].slice(0,8);
+ const lifeIds=[...lifeChars].slice(0,50);
  if(!lifeIds.length)h+='<div class="muted" style="padding:4px 0">尚未選擇角色，點上方「角色的一生軌道」勾選。</div>';
- if(lifeChars.size>8)h+='<div class="muted" style="padding:2px 0">同時顯示上限 8 位，只顯示前 8 位，避免文字互相干擾。</div>';
+ if(lifeChars.size>50)h+='<div class="muted" style="padding:2px 0">進階軌道圖只畫前 50 條避免卡死；下方比較表包含全部已勾選的 '+lifeChars.size+' 位。</div>';
  lifeIds.forEach(id=>{const c=CHARS[id];if(!c)return;
   const b=c.birthDay==null?start:c.birthDay,d=c.deathDay==null?Math.min(end,6600):c.deathDay;
   const l=Math.max(0,X(b)),w=Math.min(100,X(d))-l;
@@ -1182,10 +1214,6 @@ function renderTimeline(){
  $("timeline").innerHTML=h;
  $("tlRange").textContent="目前顯示 Day "+Math.round(start)+" 至 Day "+Math.round(end)+"（"+tickLabel(Math.round(start))+" 起）";
 }
-/* 一生軌道同時顯示上限 */
-$("lifeList").addEventListener("change",e=>{
- if(e.target.checked&&lifeChars.size>8){lifeChars.delete(e.target.value);e.target.checked=false;renderTimeline();}
-});
 /* ---------- 搜尋結果加開啟捷徑 ---------- */
 CLAN_ORDER.forEach(cl=>CATALOG.push({type:"clan",id:cl,label:"部族："+cl,sub:"部族總表與成員",keys:cl.toLowerCase()}));
 WARRIORS_DB.eras.forEach(e=>CATALOG.push({type:"era",id:e.id,label:"時代："+e.name,sub:"Day "+e.startDay+" 至 "+e.endDay,keys:e.name.toLowerCase()}));
@@ -1361,22 +1389,40 @@ function renderSimpleTimeline(){
  h+='<div class="simple-ms">'+c.milestones.map(m=>'<button data-life="'+c.characterId+','+m.day+'" title="'+esc(m.note)+'">'+esc(m.label)+'・Day '+m.day+'</button>').join("")+'</div>';
  h+='</div>';
  if(lifeChars.size>1){
-  const ids=[...lifeChars].slice(0,8);
-  const rows=ids.map(id=>CHARS[id]).filter(Boolean);
+  let rows=[...lifeChars].map(id=>CHARS[id]).filter(Boolean);
+  const sortMode=window._compareSort||"lifespan";
+  const lifeLen=x=>(x.deathDay==null?NOW_DAY:x.deathDay)-(x.birthDay==null?NOW_DAY:x.birthDay);
+  if(sortMode==="lifespan")rows.sort((a,b)=>lifeLen(b)-lifeLen(a));
+  else if(sortMode==="birth")rows.sort((a,b)=>(a.birthDay==null?1e9:a.birthDay)-(b.birthDay==null?1e9:b.birthDay));
+  else if(sortMode==="death")rows.sort((a,b)=>(a.deathDay==null?1e9:a.deathDay)-(b.deathDay==null?1e9:b.deathDay));
+  else rows.sort((a,b)=>a.name.localeCompare(b.name,"zh-Hant"));
   const lo=Math.min(...rows.map(x=>x.birthDay==null?NOW_DAY:x.birthDay));
   const hi=Math.max(...rows.map(x=>x.deathDay==null?NOW_DAY:x.deathDay));
   const rng=Math.max(1,hi-lo);
-  h+='<div class="compare-box"><h3>角色比較（同一時間尺度，Day '+lo+' 至 Day '+hi+'）</h3>'
-   +rows.map(x=>{
+  const showN=Math.min(rows.length,window._compareShow||200);
+  const compact=rows.length>12;
+  h+='<div class="compare-box"><h3>角色比較：已勾選 '+rows.length+' 位（同一時間尺度，Day '+lo+' 至 Day '+hi+'）</h3>'
+   +'<div class="compare-sort"><label>排序<select id="compareSort">'
+   +'<option value="lifespan"'+(sortMode==="lifespan"?" selected":"")+'>壽命長到短</option>'
+   +'<option value="birth"'+(sortMode==="birth"?" selected":"")+'>出生早到晚</option>'
+   +'<option value="death"'+(sortMode==="death"?" selected":"")+'>死亡早到晚（在世最後）</option>'
+   +'<option value="name"'+(sortMode==="name"?" selected":"")+'>名字</option></select></label> '
+   +'<button class="btn" id="compareExport">匯出比較表 CSV（全部 '+rows.length+' 位）</button></div>'
+   +rows.slice(0,showN).map(x=>{
      const xb=x.birthDay==null?lo:x.birthDay,xe=x.deathDay==null?NOW_DAY:x.deathDay;
      const left=(xb-lo)/rng*100,width=Math.max(1.5,(xe-xb)/rng*100);
+     if(compact)return '<div class="compare-row compact"><div><span class="compare-name" style="font-size:15px">'+esc(x.name)+'</span> <span class="compare-age" style="font-size:13.5px">'+esc(ageText(x))+'</span></div>'
+      +'<div class="compare-track"><i style="left:'+left+'%;width:'+width+'%"></i></div>'
+      +'<div class="compare-ends"><span>生 '+(x.birthDay==null?"未明":x.birthDay)+'</span><span>'+(x.deathDay==null?"至今":"死 "+x.deathDay)+'</span></div>'
+      +'<button class="btn compare-remove" data-compare-remove="'+x.characterId+'">移除</button></div>';
      return '<div class="compare-row"><div class="compare-head"><span class="compare-name">'+esc(x.name)+'</span>'
       +'<span class="compare-age">'+esc(ageText(x))+'</span>'
       +'<button class="btn compare-remove" data-compare-remove="'+x.characterId+'">移除</button></div>'
       +'<div class="compare-track"><i style="left:'+left+'%;width:'+width+'%"></i></div>'
       +'<div class="compare-ends"><span>出生 Day '+(x.birthDay==null?"未明":x.birthDay)+'</span><span>'+(x.deathDay==null?("至今 Day "+NOW_DAY):("死亡 Day "+x.deathDay))+'</span></div></div>';
     }).join("")
-   +'<p class="muted">長條越長活得越久，左右位置是出生與死亡在故事時間中的位置。用上方「加入比較」再加角色，最多同時 8 位。</p></div>';
+   +(rows.length>showN?'<p><button class="btn" id="compareMore">顯示更多（已顯示 '+showN+' / '+rows.length+' 位）</button></p>':"")
+   +'<p class="muted">長條越長活得越久，左右位置是出生與死亡在故事時間中的位置。勾選沒有上限，勾幾位就比幾位；人多時自動改緊湊列，匯出 CSV 含全部已勾選。</p></div>';
  }
  const step=STEPS[scale];
  const plotW=Math.max(240,($("timeline").clientWidth||360)-32);
@@ -1585,20 +1631,44 @@ document.addEventListener("click",e=>{
  sel.innerHTML=WARRIORS_DB.characters.map(c=>'<option value="'+c.characterId+'">'+esc(c.name)+'（'+esc(ageText(c))+'）</option>').join("");
  sel.value=simpleCharId();
  sel.addEventListener("change",()=>{onlyLife(sel.value);});
- const csel=$("compareCharSelect");
- csel.innerHTML=WARRIORS_DB.characters.map(c=>'<option value="'+c.characterId+'">'+esc(c.name)+'（'+esc(ageText(c))+'）</option>').join("");
- csel.value="ravenpaw";
- $("compareAddBtn").addEventListener("click",()=>{
-  const id=csel.value;
-  if(lifeChars.size>=8&&!lifeChars.has(id)){alert("同時比較上限 8 位，先移除一位再加。");return;}
-  lifeChars.add(id);syncLifeBoxes();renderTimeline();
-  const box=document.querySelector(".compare-box");
-  if(box&&box.scrollIntoView)box.scrollIntoView({behavior:"smooth",block:"start"});
- });
+ window.updateCompareCount=function(){
+  const el=$("compareCount");if(el)el.textContent="已勾選 "+lifeChars.size+" / "+WARRIORS_DB.characters.length+" 位";
+ };
+ window.compareFilteredChars=function(){
+  const q=($("compareSearch").value||"").trim().toLowerCase();
+  const only=$("compareOnlySelected").checked;
+  return WARRIORS_DB.characters.filter(c=>{
+   if(only&&!lifeChars.has(c.characterId))return false;
+   if(!q)return true;
+   const keys=[c.name,c.englishName,c.simplifiedName,...(c.aliases||[]),...(c.nameHistory||[]).map(n=>n.name)].join(" ").toLowerCase();
+   return keys.includes(q);
+  });
+ };
+ window.renderComparePicker=function(){
+  const list=compareFilteredChars();
+  $("lifeList").innerHTML=list.map(c=>'<label><input type="checkbox" value="'+c.characterId+'"'+(lifeChars.has(c.characterId)?" checked":"")+'><span>'+esc(c.name)+'<span class="meta">'+esc(ageText(c))+'</span></span></label>').join("")
+   ||'<div class="muted">沒有符合篩選的角色。</div>';
+  updateCompareCount();
+ };
+ $("compareSearch").addEventListener("input",renderComparePicker);
+ $("compareOnlySelected").addEventListener("change",renderComparePicker);
+ $("compareSelectFiltered").addEventListener("click",()=>{compareFilteredChars().forEach(c=>lifeChars.add(c.characterId));renderComparePicker();renderTimeline();});
+ $("compareSelectAll").addEventListener("click",()=>{WARRIORS_DB.characters.forEach(c=>lifeChars.add(c.characterId));renderComparePicker();renderTimeline();});
+ $("compareClear").addEventListener("click",()=>{lifeChars.clear();renderComparePicker();renderTimeline();});
  document.addEventListener("click",e=>{
   const rm=e.target.closest("[data-compare-remove]");
-  if(rm){lifeChars.delete(rm.dataset.compareRemove);syncLifeBoxes();renderTimeline();}
+  if(rm){lifeChars.delete(rm.dataset.compareRemove);renderComparePicker();renderTimeline();return;}
+  if(e.target.id==="compareMore"){window._compareShow=(window._compareShow||200)+200;renderTimeline();return;}
+  if(e.target.id==="compareExport"){
+   const rows=[...lifeChars].map(id=>CHARS[id]).filter(Boolean);
+   const csv="名字,英文名,出生Day,死亡Day,壽命\n"+rows.map(x=>[x.name,x.englishName,x.birthDay==null?"":x.birthDay,x.deathDay==null?"至今":x.deathDay,ageText(x)].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");
+   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="貓戰士角色比較.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  }
  });
+ document.addEventListener("change",e=>{
+  if(e.target.id==="compareSort"){window._compareSort=e.target.value;renderTimeline();}
+ });
+ renderComparePicker();
  const btn=$("advancedToggle");
  btn.addEventListener("click",()=>{
   advancedTimeline=!advancedTimeline;
@@ -1716,37 +1786,6 @@ function aiCharBasis(c){
  var m=aiMoons(c);
  return c.name+"目前"+(aiAlive(c)?"在世":"已死亡")+"，"+ageText(c)+"，所屬"+aiClan(c)+"，身分推估為"+aiRank(c)+(m==null?"":"，約"+m+"個月亮");
 }
-function aiOutcomeScore(c,label){
- var age=aiAgeYears(c)||6,alive=aiAlive(c),rank=aiRank(c),clan=aiClan(c),s=10,reasons=[];
- function add(n,r){s+=n;if(r)reasons.push(r);}
- if(!alive){
-  if(/復活|回來|再活/.test(label))add(-8,"已死亡，復活不符合目前資料");
-  else if(/星族|夢|預言|指引/.test(label))add(34,"已死亡，較可能以星族或夢境方式影響後輩");
-  else if(/死亡|戰死|退休|族長|副族長/.test(label))add(-8.5,"已死亡，不能再發生這件事");
-  else add(4,"只能透過回憶、親屬或星族線延續影響");
- }else{
-  if(/退休|長老|退下/.test(label)){add(age>11?34:age>8?20:age>5?4:-6,"年齡約"+age.toFixed(1)+"歲，老貓退休機率上升");if(rank==="族長"||rank==="副族長")add(8,"高階身分退下會牽動繼任");}
-  else if(/戰死|死亡|死去|病死|犧牲/.test(label)){add(age>12?26:age>9?17:age>5?9:5,"年齡與戰士生活都有風險");if(/巫醫/.test(rank))add(-3,"巫醫通常不在戰鬥最前線");}
-  else if(/成為族長|當族長|繼任族長|族長/.test(label)){
-   if(rank==="族長")add(-8,"已經是族長");
-   else if(rank==="副族長")add(42,"副族長是第一繼任順位");
-   else if(c.characterId==="crowfeather")add(38,"鴉羽是風族資深戰士與副族長人選，年齡雖高但經驗與地位都在");
-   else if(c.characterId==="frostpaw")add(10,"霜掌是河族危機核心，但年紀輕且走巫醫路線");
-   else if(/巫醫/.test(rank))add(-4,"巫醫通常不繼任族長");
-   else add(age>4&&age<11?16:5,"在世戰士有繼任可能，年齡與資歷會影響");
-  }
-  else if(/副族長/.test(label)){add(age>3&&age<12?24:8,"年齡與資歷適合承擔副手工作");if(rank==="族長")add(-8,"已經是族長");}
-  else if(/巫醫/.test(label)){add(/巫醫/.test(rank)?30:-5,/巫醫/.test(rank)?"目前已在巫醫路線":"目前不是巫醫路線，轉換機率低");}
-  else if(/伴侶|幼崽|生下|家庭/.test(label)){add(age>=1.5&&age<=7?20:age<=10?8:-4,"年齡是主要依據");}
-  else if(/離開|轉族|換族|加入.*族/.test(label)){add(9,"守則改革後轉族已有先例");if((c.clanHistory||[]).length>1)add(10,"過去已有族群變遷紀錄");}
-  else if(/平安|活下去|長壽|安穩/.test(label)){add(age<6?28:age<10?18:9,"目前在世且沒有立即死亡訊號");}
-  else if(/導師|學徒|訓練/.test(label)){add(age>2&&age<11?22:7,"資歷足以帶學徒");}
-  else if(/衝突|戰役|戰鬥|守護|保護/.test(label)){add(17,clan+"仍處在湖畔族群競爭中");}
-  else if(/預言|星族|月池|夢/.test(label)){add(/巫醫/.test(rank)?28:10,/巫醫/.test(rank)?"巫醫與星族聯繫最直接":"族群危機常透過預言推進");}
-  else add(10,"依在世狀態、年齡與族群位置估算");
- }
- return{title:label,score:Math.max(0.4,s),reason:reasons.join("；")+"。依據："+aiCharBasis(c)+"。"};
-}
 function aiParseOptions(q){
  var text=String(q||"").replace(/[？?。！!]/g,"").trim();
  if(!/(還是|或者|或|、|／|\/)/.test(text))return null;
@@ -1764,146 +1803,88 @@ function aiParseOptions(q){
  if(parts.length<2||parts.length>8)return null;
  return parts;
 }
-function aiPredictOptions(q,options){
- var chars=aiFindChars(q),c=chars[0]||CHARS.crowfeather;
- var items=options.map(function(o){return aiOutcomeScore(c,o);});
- return{html:"只用你給的 "+options.length+" 個選項評估，不另外加選項。"+aiProbHTML(aiNormalize(items)),
-  links:[{type:"character",id:c.characterId,label:c.name}]};
-}
-function aiLeaderPrediction(clan){
- var alive=WARRIORS_DB.characters.filter(function(c){return aiAlive(c)&&aiClan(c)===clan;});
- var items=alive.map(function(c){
-  var age=aiAgeYears(c)||6,rank=aiRank(c),score=8,why=[];
-  if(rank==="族長"){score=1;why.push("目前已是族長，不算下一任");}
-  else if(rank==="副族長"){score+=55;why.push("副族長是第一繼任順位");}
-  else if(c.characterId==="crowfeather"){score+=48;why.push("資深、地位高，是風族副族長人選");}
-  else if(/巫醫/.test(rank)){score+=2;why.push("巫醫通常不繼任族長");}
-  else{score+=age>3&&age<11?24:9;why.push("在世戰士，年齡約"+age.toFixed(1)+"歲");}
-  if(age>12){score-=8;why.push("年紀很高，任期可能較短");}
-  return{title:c.name+"成為下一任"+clan+"族長",score:Math.max(0.5,score),reason:why.join("；")+"。依據："+aiCharBasis(c)+"。",charId:c.characterId};
- }).filter(function(x){return x.score>2;});
- items.push({title:"未收錄的"+clan+"戰士繼任",score:18,reason:"資料庫只收錄 61 位角色，族內還有未收錄戰士，繼任不一定落在已收錄名單。"});
- items=aiNormalize(items.slice(0,8)).slice(0,5);
- /* 取前五後重新正規化到100 */
- items=aiNormalize(items);
- return{html:"依目前在世名單、身分與年齡推估下一任"+aiEsc(clan)+"族長："+aiProbHTML(items),
-  links:items.filter(function(x){return x.charId;}).slice(0,3).map(function(x){return{type:"character",id:x.charId,label:CHARS[x.charId].name};})};
-}
-function aiCharacterPrediction(c){
- var labels;
- if(!aiAlive(c)){
-  labels=["以星族身分在夢中指引後輩","被親屬與族貓長期懷念","過去的選擇繼續影響族群","在回憶與故事中被提起","幾乎不再影響目前劇情"];
- }else{
-  var age=aiAgeYears(c)||6,rank=aiRank(c);
-  labels=[
-   age>8?"退休成為長老，安穩度過晚年":"平安活下去並累積資歷",
-   c.characterId==="crowfeather"?"成為風族族長，短暫領導後交棒":(rank==="族長"?"面臨繼任與退位壓力":"成為副族長或族群核心戰士"),
-   "在族群衝突中受傷或犧牲",
-   /巫醫/.test(rank)?"透過預言與月池推動危機解法":"帶學徒並把經驗傳給年輕貓",
-   (c.clanHistory||[]).length>1?"再次因守則或伴侶面臨族群抉擇":"守護族群並參與下一場重大事件"
-  ];
-  if(c.characterId==="frostpaw")labels[1]="不當族長，而是以巫醫身分找到河族新族長";
+function aiContext(q){
+ var chars=aiFindChars(q),clan=aiFindClan(q),books=aiFindBooks(q),lines=[];
+ lines.push("目前故事時間點："+NOW_LABEL+"（Day "+NOW_DAY+"，火星加入雷族為 Day 1）。資料庫收錄 "+WARRIORS_DB.characters.length+" 位角色、"+WARRIORS_DB.books.length+" 本書、"+EVENTS.length+" 筆事件，天數為粉絲相對估算。");
+ chars.forEach(function(c){
+  var fam=c.family||{};
+  var nm=function(x){return CHARS[x]?CHARS[x].name:String(x).replace("未收錄：","");};
+  lines.push("角色 "+c.name+"（"+c.englishName+"）："+aiCharBasis(c)+"。出生 Day "+(c.birthDay==null?"未明":c.birthDay)+"，"+(c.deathDay==null?"至今在世":"死亡 Day "+c.deathDay)+"。族群變遷："+(c.clanHistory||[]).map(function(h){return h.clan;}).join(" → ")+"。父母："+(fam.parents||[]).map(nm).join("、")+"；伴侶："+(fam.mates||[]).map(nm).join("、")+"；孩子："+(fam.kits||[]).map(nm).join("、")+"；導師："+(c.mentor?nm(c.mentor):"未明")+"。簡介："+c.description);
+  var evs=EVENTS.filter(function(e){return e.characters.includes(c.characterId);}).slice(-6);
+  if(evs.length)lines.push(c.name+" 相關事件："+evs.map(function(e){return "Day "+e.day+" "+e.title;}).join("；"));
+ });
+ if(clan){
+  var alive=WARRIORS_DB.characters.filter(function(c){return aiAlive(c)&&aiClan(c)===clan;});
+  lines.push(clan+"目前在世的收錄角色："+alive.map(function(c){return c.name+"（"+aiRank(c)+"，"+ageText(c)+"）";}).join("、"));
  }
- var items=aiNormalize(labels.map(function(l){return aiOutcomeScore(c,l);}));
- return{html:"依資料庫推估"+aiEsc(c.name)+"接下來五種可能："+aiProbHTML(items),
-  links:[{type:"character",id:c.characterId,label:c.name}]};
-}
-function aiFuturePrediction(){
- aiSeed++;
- var jitter=function(base){return base*(0.88+((Math.sin(aiSeed*37+base*13)+1)/2)*0.24);};
- var crow=CHARS.crowfeather,frost=CHARS.frostpaw,leaf=CHARS.leafstar,bramble=CHARS.bramblestar;
- var pool=[
-  {title:"河族領導危機出現新族長或明確繼任安排",score:jitter(34),reason:"霜掌仍是危機核心，河族不能長期沒有族長；依據："+aiCharBasis(frost)+"。",charId:"frostpaw"},
-  {title:"老族長或資深副手退位，引發繼任交接",score:jitter(27),reason:"多位領導層年齡偏高；依據："+aiCharBasis(leaf)+"。",charId:"leafstar"},
-  {title:"鴉羽退休、繼任或以長老身分交棒風族",score:jitter(24),reason:"年齡與資歷同時拉高兩種走向；依據："+aiCharBasis(crow)+"。",charId:"crowfeather"},
-  {title:"守則改革讓轉族與跨族伴侶案例增加",score:jitter(20),reason:"近期事件標籤多次出現守則改革，年輕角色已有轉族抉擇。",charId:"nightheart"},
-  {title:"星族聯繫或月池異象再次推動五族行動",score:jitter(18),reason:"巫醫線仍有霜掌、影望等年輕角色，危機常由預言推進。",charId:"shadowsight"},
-  {title:"影族與河族邊界衝突升高",score:jitter(16),reason:"湖畔領地競爭與河族弱勢同時存在，衝突成本低。",charId:"tigerstar2"},
-  {title:"年輕戰士接手重要任務，世代交替加速",score:jitter(15),reason:"夜心、陽照、霜掌等年輕角色已在事件中心。",charId:"sunbeam"}
- ];
- var items=aiNormalize(pool.sort(function(a,b){return b.score-a.score;}).slice(0,5));
- return{html:"普通式預測：以目前時間點 "+aiEsc(NOW_LABEL)+" 的資料庫狀態，未來最可能發生的五件事："+aiProbHTML(items),
-  links:items.filter(function(x){return x.charId;}).slice(0,4).map(function(x){return{type:"character",id:x.charId,label:CHARS[x.charId].name};})};
-}
-function aiFamilyAnswer(c,kind){
- var fam=c.family||{},list=[];
- if(kind==="kits")list=fam.kits||[];
- if(kind==="parents")list=fam.parents||[];
- if(kind==="mates")list=fam.mates||[];
- if(kind==="siblings")list=fam.siblings||[];
- if(!list.length)return null;
- var names=list.map(function(x){return CHARS[x]?CHARS[x].name:String(x).replace("未收錄：","")+"（未收錄）";});
- return{html:aiEsc(c.name)+"的"+({kits:"孩子",parents:"父母",mates:"伴侶",siblings:"手足"}[kind])+"是："+aiEsc(names.join("、"))+"。",
-  links:list.filter(function(x){return CHARS[x];}).map(function(x){return{type:"character",id:x,label:CHARS[x].name};})};
-}
-function aiAnswer(q){
- q=String(q||"").trim();
- if(!q)return{html:"先打一個問題吧。例如：鴉羽幾歲？或：鴉羽會退休、戰死、還是成為族長？",links:[]};
- var options=aiParseOptions(q);
- if(options)return aiPredictOptions(q,options);
- var chars=aiFindChars(q),clan=aiFindClan(q),books=aiFindBooks(q);
- if(/預測未來|未來.*五件事|普通式/.test(q))return aiFuturePrediction();
- if(/誰.*族長|下一任.*族長|最可能.*族長/.test(q)&&clan)return aiLeaderPrediction(clan);
- if(/(預測|機率|接下來|未來|會不會|會怎樣|最可能)/.test(q)){
-  if(chars.length)return aiCharacterPrediction(chars[0]);
-  if(clan)return aiLeaderPrediction(clan);
-  return aiFuturePrediction();
+ books.forEach(function(b){lines.push("書籍《"+b.title+"》（"+b.englishTitle+"，"+b.arc+"）：故事 Day "+b.startDay+" 至 "+b.endDay+"。"+b.description);});
+ if(!chars.length&&!clan&&!books.length){
+  var key=["crowfeather","frostpaw","leafstar","squirrelflight","nightheart","sunbeam","shadowsight"];
+  lines.push("目前關鍵角色："+key.map(function(id){return aiCharBasis(CHARS[id]);}).join("；"));
  }
- var dayMatch=q.match(/Day\s*(-?\d+)/i);
- if(dayMatch&&clan){
-  var day=parseInt(dayMatch[1],10);
-  var rows=WARRIORS_DB.characters.filter(function(c){
-   return c.birthDay!=null&&c.birthDay<=day&&(c.deathDay==null||c.deathDay>day)&&clanAt(c,day).clan===clan;
-  }).map(function(c){
-   var moons=Math.max(0,Math.floor((day-c.birthDay)/30));
-   return nameAt(c,day).name+"（"+stageAt(c,day).rank+"，"+moons+" 個月亮）";
+ return{context:lines.join("\n"),chars:chars,clan:clan,books:books};
+}
+function aiParseProbJSON(text,options){
+ var m=String(text).match(/\{[\s\S]*\}/);if(!m)return null;
+ var data;try{data=JSON.parse(m[0]);}catch(e){return null;}
+ var items=data.items||data.results||data.predictions;
+ if(!Array.isArray(items)||!items.length)return null;
+ items=items.map(function(x){return{title:String(x.title||x.option||x.name||"未命名"),score:Math.max(0.1,Number(x.pct||x.probability||x.percent||1)),reason:String(x.reason||x.why||"模型未給理由")};});
+ if(options){
+  var mapped=options.map(function(o){
+   var hit=items.find(function(x){return x.title.indexOf(o)>=0||o.indexOf(x.title)>=0;});
+   return hit?{title:o,score:hit.score,reason:hit.reason}:{title:o,score:1,reason:"模型未明確評估此選項，給最低權重。"};
   });
-  return{html:"Day "+day+" 時，資料庫收錄的"+aiEsc(clan)+"在世角色有 "+rows.length+" 位："
-   +aiEsc(rows.join("、")||"沒有收錄角色")+"。",
-   links:[{type:"clan",id:clan,label:clan+"總表"}]};
+  return aiNormalize(mapped);
  }
- if(/哪本書|哪一本|書.*講|講.*書/.test(q)||books.length){
-  var kw=q.replace(/哪本書|哪一本|書|講|的|？|\?/g,"").trim();
-  var terms=kw?[kw,kw.replace(/^大/,"")]:[];
-  var hits=books.length?books:WARRIORS_DB.books.filter(function(b){
-   return terms.some(function(t){return t&&((b.title+b.description+b.arc).indexOf(t)>=0||EVENTS.some(function(e){return e.bookId===b.bookId&&(e.title+e.summary+e.tags.join(" ")).indexOf(t)>=0;}));});
-  }).slice(0,5);
-  if(hits.length)return{html:"資料庫裡相關的書："+aiEsc(hits.map(function(b){return "《"+b.title+"》（"+b.arc+"）";}).join("、"))+"。",
-   links:hits.map(function(b){return{type:"book",id:b.bookId,label:b.title};})};
- }
- if(chars.length){
-  var c=chars[0];
-  if(/孩子|子女|幼崽是誰/.test(q)){var a=aiFamilyAnswer(c,"kits");if(a)return a;}
-  if(/父母|爸爸|媽媽|父親|母親/.test(q)){var b=aiFamilyAnswer(c,"parents");if(b)return b;}
-  if(/伴侶|配偶|愛人/.test(q)){var d=aiFamilyAnswer(c,"mates");if(d)return d;}
-  if(/手足|兄弟|姊妹|姐妹/.test(q)){var e=aiFamilyAnswer(c,"siblings");if(e)return e;}
-  if(/導師|師父|老師/.test(q)){
-   return{html:aiEsc(c.name)+"的導師是："+aiEsc(c.mentor&&CHARS[c.mentor]?CHARS[c.mentor].name:"資料庫未明")+"。",
-    links:c.mentor&&CHARS[c.mentor]?[{type:"character",id:c.mentor,label:CHARS[c.mentor].name}]:[]};
+ return aiNormalize(items.slice(0,5));
+}
+var aiBusy=false;
+async function aiAskModel(q,mode){
+ if(aiBusy){aiAddMsg("bot","模型還在生成上一題，等它講完再問。");return;}
+ aiBusy=true;
+ var status=aiAddMsg("bot","AI 模型準備中…");
+ try{
+  if(!window.WarriorsAI)throw new Error("模型模組尚未載入，請確認網路可連到 CDN。");
+  await window.WarriorsAI.load(function(t){status.innerHTML=aiEsc(t);});
+  var ctx=aiContext(q);
+  var options=mode==="options"?aiParseOptions(q):null;
+  var isProb=mode==="future"||options||/(預測|機率|接下來|未來|會不會|會怎樣|最可能|誰.*族長)/.test(q);
+  var system="你是貓戰士粉絲圖鑑的 AI 助手，用繁體中文（台灣）回答。非人類動物稱牠，不要用它。只能根據提供背景事實推論，背景沒有的就說不知道，不要編造官方劇情。預測要明說是粉絲推估。";
+  var user;
+  if(isProb){
+   user="背景事實：\n"+ctx.context+"\n\n問題："+q+"\n\n請只輸出 JSON，不要其他文字，格式：{\"items\":[{\"title\":\"結果\",\"pct\":數字,\"reason\":\"理由\"}]}。"
+    +(options?"必須剛好用這 "+options.length+" 個選項當 title，不要增減："+options.join("、")+"。":"給 5 個最可能的結果。")
+    +"pct 總和約 100，每個理由要引用背景事實（年齡、在世狀態、身分、族群）。已死亡的角色不能預測牠再退休或再死亡。";
+  }else{
+   user="背景事實：\n"+ctx.context+"\n\n問題："+q+"\n\n根據背景事實直接回答，簡潔清楚。背景沒有答案就明說資料不足，不要編造。";
   }
-  if(/幾歲|年齡|壽命|活了|多大/.test(q)){
-   return{html:aiEsc(c.name)+"："+aiEsc(ageText(c))+"。"+aiEsc(lifespanLine(c)),
-    links:[{type:"character",id:c.characterId,label:c.name}]};
+  status.innerHTML="AI 模型思考中…";
+  var out=await window.WarriorsAI.generate(system,user,function(partial){
+   if(!isProb)status.innerHTML=aiEsc(partial).replace(/\n/g,"<br>");
+  });
+  var links=ctx.chars.map(function(c){return{type:"character",id:c.characterId,label:c.name};})
+   .concat(ctx.books.map(function(b){return{type:"book",id:b.bookId,label:b.title};}));
+  if(isProb){
+   var items=aiParseProbJSON(out,options);
+   if(items)status.innerHTML="AI 模型（"+aiEsc(window.WarriorsAI.modelName())+"）的推估："+aiProbHTML(items)+aiLinksHTML(links);
+   else status.innerHTML="AI 模型回答（未成功解析成機率表，原文如下）：<br>"+aiEsc(out).replace(/\n/g,"<br>")+aiLinksHTML(links);
+  }else{
+   status.innerHTML=aiEsc(out).replace(/\n/g,"<br>")+aiLinksHTML(links);
   }
-  if(/哪一族|哪個族|族群|部族/.test(q)){
-   return{html:aiEsc(c.name)+"目前推估在"+aiEsc(aiClan(c))+"，族群變遷："+aiEsc(c.clanHistory.map(function(h){return h.clan;}).join(" → "))+"。",
-    links:[{type:"character",id:c.characterId,label:c.name},{type:"clan",id:aiClan(c),label:aiClan(c)}]};
-  }
-  return{html:aiEsc(c.name)+"（"+aiEsc(c.englishName)+"）："+aiEsc(c.description)+" "+aiEsc(ageText(c))+"，目前"+(aiAlive(c)?"在世":"已死亡")+"，所屬"+aiEsc(aiClan(c))+"。",
-   links:[{type:"character",id:c.characterId,label:c.name}]};
- }
- return{html:"資料庫裡找不到能直接回答的依據，我不亂猜。你可以這樣問：鴉羽幾歲？藍星的孩子是誰？Day 1 雷族有誰？哪本書講大遷徙？或問預測：鴉羽會退休、戰死、還是成為族長？",links:[]};
+ }catch(err){
+  status.innerHTML="AI 模型載入或生成失敗："+aiEsc(err&&err.message?err.message:err)+"。這裡不會改用資料庫查詢假裝 AI。請確認網路、瀏覽器支援 WebGPU 或有足夠記憶體，再按載入重試；也可以換 0.5B 小模型。";
+ }finally{aiBusy=false;}
 }
 function aiAsk(q){
  q=String(q||"").trim();if(!q)return;
  aiAddMsg("user",aiEsc(q));
- var ans=aiAnswer(q);
- aiAddMsg("bot",ans.html+aiLinksHTML(ans.links));
+ aiAskModel(q,aiParseOptions(q)?"options":"chat");
 }
 function aiInitChat(){
  var box=$("aiChat");
  if(box&&!box.children.length){
-  aiAddMsg("bot","我是這個網站資料庫的預測助手。可以問普通問題，也可以問機率。選項問題要把選項寫出來，例如：鴉羽會退休、戰死、還是成為族長？");
+  aiAddMsg("bot","我是跑在你瀏覽器裡的 Qwen2.5 語言模型。第一次回答前要先下載模型。選項問題要把選項寫出來，例如：鴉羽會退休、戰死、還是成為族長？");
  }
 }
 var aiSend=$("aiSend"),aiInput=$("aiInput");
@@ -1916,11 +1897,24 @@ if(ex)ex.addEventListener("click",function(e){
 var fb=$("aiFutureBtn"),fab=$("aiFutureAgainBtn");
 function aiDoFuture(){
  aiAddMsg("user","預測未來五件事");
- var ans=aiFuturePrediction();
- aiAddMsg("bot",ans.html+aiLinksHTML(ans.links));
+ aiAskModel("預測貓戰士接下來最可能發生的五件事","future");
 }
 if(fb)fb.addEventListener("click",aiDoFuture);
 if(fab)fab.addEventListener("click",aiDoFuture);
+var aiLoadBtn=$("aiLoadBtn");
+if(aiLoadBtn)aiLoadBtn.addEventListener("click",async function(){
+ var st=$("aiModelStatus");
+ try{
+  if(!window.WarriorsAI)throw new Error("模型模組尚未載入，請確認網路可連到 CDN。");
+  await window.WarriorsAI.load(function(t){if(st)st.textContent=t;});
+  if(st)st.textContent="AI 模型已載入："+window.WarriorsAI.modelName()+"，可以開始問了。";
+ }catch(err){if(st)st.textContent="載入失敗："+(err&&err.message?err.message:err);}
+});
+var aiModelSel=$("aiModelSelect");
+if(aiModelSel)aiModelSel.addEventListener("change",function(){
+ if(window.WarriorsAI)window.WarriorsAI.reset();
+ var st=$("aiModelStatus");if(st)st.textContent="已切換模型，尚未載入。按載入或直接送出問題。";
+});
 document.addEventListener("click",function(e){
  var b=e.target.closest("[data-ai-open]");if(!b)return;
  var type=b.dataset.aiOpen,id=b.dataset.aiId;
@@ -2008,7 +2002,6 @@ setInterval(enhanceAllSelects,900);
 /* 控制提示 */
 var hints={
  simpleCharSelect:"選一位角色，看牠的一生與壽命。",
- compareCharSelect:"選好後按「比較這位」，可同時比 8 位。",
  lowerScale:"時間軸一次看多長：年最遠，天最細。",
  upperMode:"進階檢視上層色塊的分組方式。",
  rosterJump:"直接跳到某事件或某本書的時間點。",
@@ -2024,9 +2017,9 @@ Object.keys(hints).forEach(function(id){
 /* 教學導覽 */
 var tutorialSteps=[
  "先用上方搜尋找角色、書或地點，繁中、英文、舊名都可以。勾選會在時間軸標記，按開啟看詳情。",
- "時間軸預設簡潔模式：選一位看一生，想比較就用加入比較，最多 8 位並排看壽命。",
+ "時間軸預設簡潔模式：選一位看一生；想比較就在勾選比較區勾很多位，沒有上限，還能搜尋篩選後全選一整批。",
  "部族總表可以拉到任何時間，看那時全部部族有誰、幾歲、是什麼身分。",
- "AI 預測可以問機率，也可以普通聊天查資料庫。選項問題把選項寫出來，例如退休、戰死、還是成為族長。",
+ "AI 預測跑的是瀏覽器裡的 Qwen2.5 語言模型，第一次要下載。選項問題把選項寫出來，例如退休、戰死、還是成為族長。",
  "看到匯出按鈕就能存成文字、PDF、圖片、CSV 或 JSON。下拉選單點開後可以打字搜尋，不用慢慢滑。"
 ];
 var tutorialIndex=0;
@@ -2055,6 +2048,62 @@ try{seen=localStorage.getItem("warriorsTutorialSeen")==="1";}catch(e){}
 if(!seen)setTimeout(tutorialOpen,350);
 })();
 
+</script>
+
+<script type="module">
+import { pipeline, TextStreamer } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2";
+let generator=null,loading=null,loadedModel="";
+function selectedModel(){
+  const sel=document.getElementById("aiModelSelect");
+  return sel?sel.value:"onnx-community/Qwen2.5-1.5B-Instruct";
+}
+window.WarriorsAI={
+  modelName(){return loadedModel||selectedModel();},
+  reset(){generator=null;loading=null;loadedModel="";},
+  async load(onStatus){
+    const model=selectedModel();
+    if(generator&&loadedModel===model)return generator;
+    if(loading)return loading;
+    loading=(async()=>{
+      let device="wasm";
+      try{
+        if(navigator.gpu&&await navigator.gpu.requestAdapter())device="webgpu";
+      }catch(e){}
+      onStatus&&onStatus("下載並載入 AI 模型 "+model+"（"+device+"）…第一次會久一點，之後瀏覽器快取。");
+      const opts={device:device,dtype:device==="webgpu"?"q4":"q8",progress_callback:(p)=>{
+        if(p&&p.status==="progress"&&p.total){
+          const pct=Math.round(p.loaded/p.total*100);
+          onStatus&&onStatus("下載 AI 模型中："+(p.file||"")+" "+pct+"%");
+        }else if(p&&p.status==="ready"){
+          onStatus&&onStatus("AI 模型載入完成，準備生成…");
+        }
+      }};
+      try{
+        generator=await pipeline("text-generation",model,opts);
+      }catch(e){
+        if(device==="webgpu"){
+          onStatus&&onStatus("WebGPU 載入失敗，改用 CPU（wasm）重試，會比較慢…");
+          generator=await pipeline("text-generation",model,{device:"wasm",dtype:"q8",progress_callback:opts.progress_callback});
+        }else throw e;
+      }
+      loadedModel=model;
+      return generator;
+    })();
+    try{return await loading;}finally{loading=null;}
+  },
+  async generate(system,user,onPartial){
+    const gen=await this.load();
+    const messages=[{role:"system",content:system},{role:"user",content:user}];
+    let partial="";
+    const streamer=new TextStreamer(gen.tokenizer,{skip_prompt:true,skip_special_tokens:true,callback_function:(t)=>{
+      partial+=t;if(onPartial)onPartial(partial);
+    }});
+    const out=await gen(messages,{max_new_tokens:420,temperature:0.7,top_p:0.9,do_sample:true,streamer:streamer});
+    const last=out&&out[0]&&out[0].generated_text;
+    if(Array.isArray(last))return last[last.length-1].content||partial;
+    return String(last||partial);
+  }
+};
 </script>
 </body>
 </html>
