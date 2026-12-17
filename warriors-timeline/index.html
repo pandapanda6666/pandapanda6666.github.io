@@ -123,6 +123,11 @@ table.info th{color:var(--muted);font-weight:600;width:150px;white-space:nowrap}
 .spanbar{position:relative;height:12px;background:#101915;border-radius:99px;border:1px solid var(--line);margin:8px 0}
 .spanbar i{position:absolute;top:1px;bottom:1px;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--gold))}
 /* map */
+.map-legend{position:absolute;left:10px;bottom:10px;z-index:5;background:rgba(10,16,13,.88);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:13px;line-height:1.75;max-width:230px}
+.map-legend b{color:var(--gold)}
+.map-compass{position:absolute;right:12px;top:10px;z-index:5;background:rgba(10,16,13,.88);border:1px solid var(--line);border-radius:50%;width:46px;height:46px;display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--gold)}
+.map-loclist{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.map-loclist button{min-height:42px}
 #mapWrap{position:relative;height:min(68vh,620px);min-height:380px;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:#0a120e}
 #mapWrap canvas{display:block}
 .map-hud{position:absolute;left:12px;top:12px;background:rgba(13,21,18,.85);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;z-index:5;max-width:80%}
@@ -385,9 +390,17 @@ table.lifespan th{color:var(--muted);font-size:13px;white-space:nowrap}
   <div id="clanGroups"></div>
  </section>
  <section class="page" id="page-map">
-  <h2>3D 領地地圖</h2><p class="muted">拖曳旋轉、滾輪或雙指縮放；點地標光球反查該地所有事件。點時間軸事件後按「在地圖看」，鏡頭會飛到發生地。</p>
+  <h2>3D 領地地圖</h2><p class="muted">這是示意地圖，目的是輕鬆看懂誰在哪裡：彩色圓圈是各族領地範圍，帳篷群是營地，標籤寫地點名稱。拖曳旋轉、滾輪縮放，點地標或下方地點按鈕看該地事件。位置為粉絲整理示意，不是官方地圖比例。</p>
   <div class="era-btns" id="eraButtons"></div>
-  <div id="mapWrap"><div class="map-hud" id="mapHud">選擇時代後載入地形</div></div>
+  <div class="controls" style="margin:8px 0">
+   <button class="btn" id="mapResetView">俯瞰全圖</button>
+   <button class="btn" id="mapCampView">營地近看（雷族）</button>
+  </div>
+  <div id="mapWrap"><div class="map-hud" id="mapHud">選擇時代後載入地形</div>
+   <div class="map-compass" title="北方在上方">北↑</div>
+   <div class="map-legend"><b>圖例</b><br>彩色圈＝族群領地<br>帳篷群＝營地　白石圈＝聖地<br>大樹＝聚會地　藍色＝水域<br>金色路線＝大遷徙路線</div>
+  </div>
+  <div class="map-loclist" id="mapLocList"></div>
   <p class="muted" id="eraDesc"></p>
  </section>
  <section class="page" id="page-chars">
@@ -805,15 +818,21 @@ document.addEventListener("click",e=>{if(!e.target.closest(".searchbox"))$("sear
 $("searchDrop").addEventListener("click",e=>{const r=e.target.closest(".srow[data-type]");if(r)toggleFilter(r.dataset.type,r.dataset.id,r.dataset.label);});
 /* ---------- 3D map ---------- */
 let renderer,scene,camera,markers={},highlightId=null,mapReady=false;
-let camTheta=.7,camPhi=.95,camDist=95,camTarget=null,flyAnim=null;
+let camTheta=0,camPhi=.62,camDist=112,camTarget=null,flyAnim=null;
 function seeded(seed){return function(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};}
-function makeLabel(text){
- const cv=document.createElement("canvas");cv.width=256;cv.height=64;const g=cv.getContext("2d");
- g.fillStyle="rgba(10,16,13,.78)";g.beginPath();g.roundRect(8,10,240,44,12);g.fill();
- g.fillStyle="#f2f5ef";g.font="bold 25px sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText(text,128,33);
+function makeLabel(text,sub,color){
+ const cv=document.createElement("canvas");cv.width=512;cv.height=128;const g=cv.getContext("2d");
+ g.fillStyle="rgba(8,14,11,.92)";g.beginPath();g.roundRect(6,14,500,100,22);g.fill();
+ g.strokeStyle=color||"#e3b341";g.lineWidth=6;g.stroke();
+ g.fillStyle="#ffffff";g.font="bold 46px sans-serif";g.textAlign="center";g.textBaseline="middle";
+ g.fillText(text,256,sub?50:64,480);
+ if(sub){g.fillStyle="#cfe3d4";g.font="30px sans-serif";g.fillText(sub,256,94,480);}
  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));
- sp.scale.set(17,4.25,1);return sp;
+ sp.scale.set(24,6,1);sp.renderOrder=10;return sp;
 }
+const CLAN_COLORS={"雷族":0xe07a2f,"影族":0x8e6cc8,"風族":0xd9b45b,"河族":0x3f8fd2,"天族":0x6fc3df};
+const TYPE_NAMES={camp:"營地",sacred:"聖地",landmark:"地標",forest:"森林",moor:"荒原",river:"河岸",mountain:"山地",twoleg:"人類地盤",gorge:"峽谷",cave:"洞穴",sea:"海邊",path:"路線",island:"島嶼",lake:"湖泊",dark:"黑暗之地"};
+function clanOfLoc(loc){for(const k in CLAN_COLORS)if(loc.name.indexOf(k)===0)return k;return null;}
 function heightAt(x,z,era){
  let h=Math.sin(x*.08)*Math.cos(z*.07)*2.2+Math.sin((x+z)*.045)*1.6;
  const d=Math.hypot(x,z);h+=Math.max(0,(d-42))*.16;
@@ -858,58 +877,133 @@ function buildEra(era){
  currentEra=era;
  document.querySelectorAll("#eraButtons button").forEach(b=>b.classList.toggle("active",b.dataset.era===era));
  $("eraDesc").textContent=ERAS[era].name+"："+ERAS[era].desc+"（Day "+ERAS[era].startDay+" 至 "+ERAS[era].endDay+"）";
- $("mapHud").textContent=ERAS[era].name+"｜點光球看地標事件";
+ $("mapHud").textContent=ERAS[era].name+"｜彩色圈是領地，點地標或下方按鈕看事件";
+ const locs=WARRIORS_DB.locations.filter(l=>l.era===era);
+ $("mapLocList").innerHTML=locs.map(l=>'<button class="btn" data-map-loc="'+l.locationId+'">'+esc(l.name)+'</button>').join("");
  if(!mapReady)return;
  [...scene.children].filter(o=>o.userData.terrain).forEach(o=>scene.remove(o));
  markers={};
  const group=new THREE.Group();group.userData.terrain=true;scene.add(group);
- const geo=new THREE.PlaneGeometry(120,120,56,56);geo.rotateX(-Math.PI/2);
+ const flat=(x,z)=>heightAt(x,z,era)*0.32;
+ /* 地面：壓低起伏、依區域上色，讓人一眼分出森林／荒原／水邊 */
+ const geo=new THREE.PlaneGeometry(124,124,62,62);geo.rotateX(-Math.PI/2);
  const pos=geo.attributes.position,colors=[];
- const cLow=new THREE.Color(era==="journey"?0x8a7a5c:0x2e5d3a),cHigh=new THREE.Color(0x9aa5a0),cSand=new THREE.Color(0xc2b280);
- for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i),h=heightAt(x,z,era);pos.setY(i,h);
-  const c=cLow.clone().lerp(h>7?cHigh:cSand,Math.min(1,Math.max(0,(h-1)/10)));colors.push(c.r,c.g,c.b);}
+ for(let i=0;i<pos.count;i++){
+  const x=pos.getX(i),z=pos.getZ(i);pos.setY(i,flat(x,z));
+  let c=new THREE.Color(0x2f5d3a);
+  if(era==="journey")c=new THREE.Color(0x8a7a5c);
+  if(x>8&&z<-6&&(era==="oldforest"||era==="ancient"))c=new THREE.Color(0xb3a06b);
+  if(x<-16&&z<-8)c=new THREE.Color(0x274435);
+  if(era==="lake"&&Math.hypot(x-2,z-8)<21)c=new THREE.Color(0xc2b280);
+  if(era==="lake"&&x<-24&&z<-20)c=new THREE.Color(0x1c2420);
+  colors.push(c.r,c.g,c.b);
+ }
  geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
- group.add(new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true})));
+ group.add(new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true})));
+ /* 水域 */
+ function water(x,z,r){
+  const w=new THREE.Mesh(new THREE.CircleGeometry(r,44),new THREE.MeshPhongMaterial({color:0x2e7fb8,shininess:140,transparent:true,opacity:.94}));
+  w.rotation.x=-Math.PI/2;w.position.set(x,.22,z);group.add(w);return w;
+ }
+ if(era==="lake"){water(2,8,20);}
+ if(era==="oldforest"||era==="ancient"){
+  const river=new THREE.Mesh(new THREE.PlaneGeometry(7,124),new THREE.MeshPhongMaterial({color:0x2e7fb8,transparent:true,opacity:.9}));
+  river.rotation.x=-Math.PI/2;river.rotation.z=.32;river.position.set(27,.2,0);group.add(river);
+ }
+ if(era==="journey")water(-46,18,15);
+ /* 稀疏小樹，不擋地標 */
  const rnd=seeded(era.length*999+17);
- const trunkG=new THREE.CylinderGeometry(.22,.3,1.6,5),leafG=new THREE.ConeGeometry(1.5,4.2,7);
- const trunkM=new THREE.MeshLambertMaterial({color:0x5b4030}),leafM=new THREE.MeshLambertMaterial({color:era==="journey"?0x3f6b4a:0x245c38,flatShading:true});
- const trees=era==="journey"?70:190;
- for(let i=0;i<trees;i++){const x=(rnd()-.5)*108,z=(rnd()-.5)*108;const y=heightAt(x,z,era);if(y<-1.2)continue;
-  const t=new THREE.Mesh(trunkG,trunkM);t.position.set(x,y+.8,z);group.add(t);
-  const l=new THREE.Mesh(leafG,leafM);const s=.8+rnd()*.9;l.scale.setScalar(s);l.position.set(x,y+1.6+2.1*s,z);group.add(l);}
- for(let i=0;i<(era==="journey"?16:8);i++){const x=(rnd()-.5)*110,z=(rnd()-.5)*110;
-  const m=new THREE.Mesh(new THREE.ConeGeometry(7+rnd()*7,13+rnd()*12,6),new THREE.MeshLambertMaterial({color:0x7d8a90,flatShading:true}));
-  m.position.set(x,heightAt(x,z,era)+5,z);group.add(m);
-  const cap=new THREE.Mesh(new THREE.ConeGeometry(2.6,4.5,6),new THREE.MeshLambertMaterial({color:0xf2f5f7,flatShading:true}));
-  cap.position.set(x,m.position.y+7.5,z);group.add(cap);}
- if(era==="lake"){const lake=new THREE.Mesh(new THREE.CircleGeometry(19,40),new THREE.MeshPhongMaterial({color:0x2e6f9e,shininess:120,transparent:true,opacity:.92}));
-  lake.rotation.x=-Math.PI/2;lake.position.set(6,-.7,4);group.add(lake);
-  const island=new THREE.Mesh(new THREE.CylinderGeometry(4.5,5.5,1.6,9),new THREE.MeshLambertMaterial({color:0x356b42,flatShading:true}));
-  island.position.set(6,-.2,4);group.add(island);}
- if(era==="oldforest"||era==="ancient"){const river=new THREE.Mesh(new THREE.PlaneGeometry(9,118),new THREE.MeshPhongMaterial({color:0x2e6f9e,transparent:true,opacity:.85}));
-  river.rotation.x=-Math.PI/2;river.rotation.z=.35;river.position.set(26,.15,0);group.add(river);}
- if(era==="journey"){const pts=[];for(let i=0;i<=40;i++){const x=-52+i*2.6,z=Math.sin(i*.35)*18;pts.push(new THREE.Vector3(x,heightAt(x,z,era)+.6,z));}
-  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xe3b341}));group.add(line);}
- WARRIORS_DB.locations.filter(l=>l.era===era).forEach(loc=>{
-  const y=heightAt(loc.x,loc.z,era);
-  const col=loc.type==="sacred"?0xdfe7ea:loc.type==="camp"?0xe3b341:0x7fc8a9;
-  const mk=new THREE.Mesh(new THREE.SphereGeometry(1.35,18,18),new THREE.MeshBasicMaterial({color:col}));
-  mk.position.set(loc.x,y+3.4,loc.z);mk.userData.locationId=loc.locationId;group.add(mk);markers[loc.locationId]=mk;
-  const ring=new THREE.Mesh(new THREE.TorusGeometry(2.4,.16,8,28),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.65}));
-  ring.rotation.x=Math.PI/2;ring.position.set(loc.x,y+.5,loc.z);group.add(ring);
-  if(loc.type==="camp"){for(let i=0;i<5;i++){const hut=new THREE.Mesh(new THREE.ConeGeometry(1.7,2.2,7),new THREE.MeshLambertMaterial({color:0x6b4f33,flatShading:true}));
-   const a=i/5*Math.PI*2;hut.position.set(loc.x+Math.cos(a)*4,heightAt(loc.x+Math.cos(a)*4,loc.z+Math.sin(a)*4,era)+1,loc.z+Math.sin(a)*4);group.add(hut);}}
-  const label=makeLabel(loc.name);label.position.set(loc.x,y+7.6,loc.z);group.add(label);
+ const trunkG=new THREE.CylinderGeometry(.16,.22,1.1,5),leafG=new THREE.ConeGeometry(.95,2.6,7);
+ const trunkM=new THREE.MeshLambertMaterial({color:0x5b4030}),leafM=new THREE.MeshLambertMaterial({color:0x2c6b42,flatShading:true});
+ for(let i=0;i<90;i++){
+  const x=(rnd()-.5)*112,z=(rnd()-.5)*112;
+  if(locs.some(l=>Math.hypot(l.x-x,l.z-z)<9))continue;
+  if(era==="lake"&&Math.hypot(x-2,z-8)<21)continue;
+  const y=flat(x,z);
+  const t=new THREE.Mesh(trunkG,trunkM);t.position.set(x,y+.55,z);group.add(t);
+  const l=new THREE.Mesh(leafG,leafM);l.position.set(x,y+2.2,z);group.add(l);
+ }
+ /* 山只放在邊緣或遷徙山脈，不亂放 */
+ if(era==="journey"||era==="ancient"){
+  const spots=era==="journey"?[[-24,-34],[-6,-38],[12,-34],[26,-30]]:[[-42,-34],[-30,-38]];
+  spots.forEach(([x,z],i)=>{
+   const m=new THREE.Mesh(new THREE.ConeGeometry(9,15,6),new THREE.MeshLambertMaterial({color:0x7d8a90,flatShading:true}));
+   m.position.set(x,6,z);group.add(m);
+   const cap=new THREE.Mesh(new THREE.ConeGeometry(3,5,6),new THREE.MeshLambertMaterial({color:0xf2f5f7,flatShading:true}));
+   cap.position.set(x,12.5,z);group.add(cap);
+  });
+ }
+ if(era==="journey"){
+  const pts=[];for(let i=0;i<=40;i++){const x=-52+i*2.6,z=Math.sin(i*.35)*16;pts.push(new THREE.Vector3(x,flat(x,z)+.7,z));}
+  const tube=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),80,.45,6),new THREE.MeshBasicMaterial({color:0xe3b341}));
+  group.add(tube);
+ }
+ /* 地標：領地圈＋可辨識的建築／自然物＋大標籤 */
+ locs.forEach(loc=>{
+  const y=flat(loc.x,loc.z),clan=clanOfLoc(loc);
+  const col=clan?CLAN_COLORS[clan]:(loc.type==="sacred"?0xf0f4f4:0x7fc8a9);
+  const css="#"+col.toString(16).padStart(6,"0");
+  if(clan){
+   const disc=new THREE.Mesh(new THREE.CircleGeometry(15,44),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.20,depthWrite:false}));
+   disc.rotation.x=-Math.PI/2;disc.position.set(loc.x,y+.28,loc.z);group.add(disc);
+   const ring=new THREE.Mesh(new THREE.RingGeometry(14.4,15,44),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.95,side:THREE.DoubleSide,depthWrite:false}));
+   ring.rotation.x=-Math.PI/2;ring.position.set(loc.x,y+.32,loc.z);group.add(ring);
+  }
+  const clearing=new THREE.Mesh(new THREE.CircleGeometry(loc.type==="camp"?7.5:4.6,32),new THREE.MeshLambertMaterial({color:0xcbb27d}));
+  clearing.rotation.x=-Math.PI/2;clearing.position.set(loc.x,y+.36,loc.z);group.add(clearing);
+  if(loc.type==="camp"){
+   for(let i=0;i<7;i++){
+    const a=i/7*Math.PI*2,hx=loc.x+Math.cos(a)*4.6,hz=loc.z+Math.sin(a)*4.6,hy=flat(hx,hz);
+    const hut=new THREE.Mesh(new THREE.ConeGeometry(1.9,2.6,7),new THREE.MeshLambertMaterial({color:i%2?0x8a6a42:0x6b4f33,flatShading:true}));
+    hut.position.set(hx,hy+1.3,hz);group.add(hut);
+    const post=new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,1.7,5),trunkM);
+    const pa=(i+.5)/7*Math.PI*2;post.position.set(loc.x+Math.cos(pa)*6.6,flat(loc.x+Math.cos(pa)*6.6,loc.z+Math.sin(pa)*6.6)+.85,loc.z+Math.sin(pa)*6.6);group.add(post);
+   }
+   const rock=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.9,2.2,8),new THREE.MeshLambertMaterial({color:0x8b9490,flatShading:true}));
+   rock.position.set(loc.x,y+1.1,loc.z);group.add(rock);
+  }else if(loc.type==="sacred"){
+   for(let i=0;i<6;i++){const a=i/6*Math.PI*2;
+    const st=new THREE.Mesh(new THREE.ConeGeometry(.9,3.4,6),new THREE.MeshBasicMaterial({color:0xeef6ff}));
+    st.position.set(loc.x+Math.cos(a)*2.6,y+1.7,loc.z+Math.sin(a)*2.6);group.add(st);}
+   const glow=new THREE.Mesh(new THREE.SphereGeometry(1.2,16,16),new THREE.MeshBasicMaterial({color:0xffffff}));
+   glow.position.set(loc.x,y+2.4,loc.z);group.add(glow);
+  }else if(loc.type==="landmark"||loc.type==="island"){
+   for(let i=0;i<4;i++){const a=i/4*Math.PI*2+0.4;
+    const tx=loc.x+Math.cos(a)*2.8,tz=loc.z+Math.sin(a)*2.8;
+    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.45,.6,4.4,7),trunkM);trunk.position.set(tx,flat(tx,tz)+2.2,tz);group.add(trunk);
+    const crown=new THREE.Mesh(new THREE.SphereGeometry(2.5,10,8),new THREE.MeshLambertMaterial({color:0x2c6b42,flatShading:true}));
+    crown.position.set(tx,flat(tx,tz)+5.6,tz);group.add(crown);}
+  }else if(loc.type==="twoleg"){
+   [[-3,-2],[3,-2],[-3,3],[3,3]].forEach(([dx,dz],i)=>{
+    const house=new THREE.Mesh(new THREE.BoxGeometry(4,3,4),new THREE.MeshLambertMaterial({color:i%2?0xc9b8a3:0xb8a58e}));
+    house.position.set(loc.x+dx,flat(loc.x+dx,loc.z+dz)+1.5,loc.z+dz);group.add(house);
+    const roof=new THREE.Mesh(new THREE.ConeGeometry(3.4,2,4),new THREE.MeshLambertMaterial({color:0x9c4a38,flatShading:true}));
+    roof.rotation.y=Math.PI/4;roof.position.set(loc.x+dx,flat(loc.x+dx,loc.z+dz)+4,loc.z+dz);group.add(roof);});
+  }else if(loc.type==="gorge"||loc.type==="cave"||loc.type==="mountain"){
+   [-5,5].forEach(dx=>{
+    const wall=new THREE.Mesh(new THREE.BoxGeometry(3.5,9,13),new THREE.MeshLambertMaterial({color:0x8a7a68,flatShading:true}));
+    wall.position.set(loc.x+dx,y+4.5,loc.z);group.add(wall);});
+  }else if(loc.type==="dark"){
+   for(let i=0;i<8;i++){const a=i/8*Math.PI*2;
+    const dead=new THREE.Mesh(new THREE.CylinderGeometry(.18,.34,5,5),new THREE.MeshLambertMaterial({color:0x2a2a2a}));
+    dead.position.set(loc.x+Math.cos(a)*3.6,y+2.5,loc.z+Math.sin(a)*3.6);dead.rotation.z=Math.cos(a)*.25;group.add(dead);}
+  }
+  const hit=new THREE.Mesh(new THREE.SphereGeometry(4.6,10,10),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));
+  hit.position.set(loc.x,y+3,loc.z);hit.userData.locationId=loc.locationId;group.add(hit);markers[loc.locationId]=hit;
+  const pin=new THREE.Mesh(new THREE.SphereGeometry(1.05,16,16),new THREE.MeshBasicMaterial({color:col}));
+  pin.position.set(loc.x,y+6.4,loc.z);group.add(pin);
+  const label=makeLabel(loc.name,(clan?clan+"領地・":"")+(TYPE_NAMES[loc.type]||loc.type),css);
+  label.position.set(loc.x,y+10.6,loc.z);group.add(label);
  });
- if(highlightId&&markers[highlightId])markers[highlightId].material.color.set(0xffd34d);
+ if(highlightId&&markers[highlightId])markers[highlightId].material.opacity=.18;
 }
 function flyToLocation(id){
  const loc=LOCS[id];if(!loc)return;closeDrawer();switchTab("map");
  highlightId=id;
  if(currentEra!==loc.era||!mapReady){currentEra=loc.era;if(mapReady)buildEra(loc.era);}
  if(!mapReady){$("mapHud").textContent=loc.name+"（地圖降級中）";return;}
- const y=heightAt(loc.x,loc.z,loc.era);
- flyAnim={from:camTarget.clone(),to:new THREE.Vector3(loc.x,y,loc.z),fromDist:camDist,toDist:52,t0:performance.now()};
+ const y=heightAt(loc.x,loc.z,loc.era)*0.32;
+ flyAnim={from:camTarget.clone(),to:new THREE.Vector3(loc.x,y,loc.z),fromDist:camDist,toDist:46,t0:performance.now()};
  $("mapHud").textContent="已飛到："+loc.name+"｜"+loc.description;
 }
 function pickMarker(e){
@@ -932,6 +1026,9 @@ function animateMap(){
 }
 $("eraButtons").innerHTML=WARRIORS_DB.eras.map(e=>'<button class="btn" data-era="'+e.id+'">'+esc(e.name)+'</button>').join("");
 $("eraButtons").addEventListener("click",e=>{const b=e.target.closest("[data-era]");if(!b)return;highlightId=null;buildEra(b.dataset.era);});
+$("mapLocList").addEventListener("click",e=>{const b=e.target.closest("[data-map-loc]");if(b){flyToLocation(b.dataset.mapLoc);}});
+$("mapResetView").addEventListener("click",async()=>{await initMap();camTheta=0;camPhi=.62;camDist=112;if(camTarget)camTarget.set(0,0,0);});
+$("mapCampView").addEventListener("click",async()=>{await initMap();const camp=WARRIORS_DB.locations.find(l=>l.era===currentEra&&l.name.indexOf("雷族營地")===0);if(camp)flyToLocation(camp.locationId);});
 /* ---------- 修訂：捷徑、部族總表、防疊字 ---------- */
 let rosterDay=1,selectedEventId=null;
 const CLAN_ORDER=["雷族","風族","影族","河族","天族","星族","黑森林","血族","山地部落","森林貓群","荒原貓群","松林貓群","河岸貓群","雷族先祖","風族先祖","影族先祖","河族先祖","天族先祖","天族血統","影族佔領者","寵物貓","農場貓","獨行貓","流浪貓"];
