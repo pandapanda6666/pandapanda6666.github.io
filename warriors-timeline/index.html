@@ -17,7 +17,35 @@
 <meta name="twitter:title" content="貓戰士時空圖鑑｜時間軸、角色百科、書籍百科與 3D 地圖">
 <meta name="twitter:description" content="貓戰士時間軸、角色壽命、部族總表、書籍百科與 3D 領地地圖，繁體中文台灣晨星版譯名。">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"貓戰士時空圖鑑","url":"https://pandapandaai.vercel.app/warriors-timeline/","inLanguage":"zh-Hant-TW","description":"貓戰士粉絲整理圖鑑：時間軸、角色與書籍百科、部族總表與 3D 領地地圖。","publisher":{"@type":"Organization","name":"PandaPanda的AI日常","url":"https://pandapandaai.vercel.app"}}</script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r158/three.min.js"></script>
+<script>
+window.loadThreeJS=function(){
+ if(typeof THREE!=="undefined")return Promise.resolve(true);
+ if(window.__threeLoading)return window.__threeLoading;
+ var cdns=[
+  "https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js",
+  "https://unpkg.com/three@0.158.0/build/three.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/three.js/r158/three.min.js"
+ ];
+ window.__threeLoading=(async function(){
+  for(var i=0;i<cdns.length;i++){
+   try{
+    await new Promise(function(resolve,reject){
+     var sc=document.createElement("script");sc.src=cdns[i];sc.async=true;
+     var timer=setTimeout(function(){reject(new Error("timeout"));},12000);
+     sc.onload=function(){clearTimeout(timer);resolve();};
+     sc.onerror=function(){clearTimeout(timer);reject(new Error("load error"));};
+     document.head.appendChild(sc);
+    });
+    if(typeof THREE!=="undefined")return true;
+   }catch(e){/* 換下一個 CDN */}
+  }
+  window.__threeLoading=null;
+  return false;
+ })();
+ return window.__threeLoading;
+};
+window.loadThreeJS();
+</script>
 <style>
 :root{--bg:#0d1512;--panel:#16211c;--panel2:#1c2a23;--line:#2c4036;--text:#eef3ee;--muted:#a9bcae;--gold:#e3b341;--silver:#dfe7ea;--accent:#7fc8a9;--danger:#e07a5f;--radius:14px}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(1000px 500px at 80% -10%,#1d3328 0,transparent 60%),var(--bg);color:var(--text);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.55}
@@ -793,10 +821,17 @@ function heightAt(x,z,era){
  if(era==="lake"){const ld=Math.hypot(x-6,z-4);h-=Math.max(0,20-ld)*.32;}
  return h;
 }
-function initMap(){
+async function initMap(){
  if(mapReady){resizeMap();return;}
  const wrap=$("mapWrap");
- if(typeof THREE==="undefined"){$("mapHud").textContent="Three.js 載入失敗（可能離線），地圖降級中；時間軸與百科仍可使用。";return;}
+ if(typeof THREE==="undefined"){
+  $("mapHud").textContent="3D 地圖載入中（依序嘗試三個 CDN）…";
+  const ok=await window.loadThreeJS();
+  if(!ok||typeof THREE==="undefined"){
+   $("mapHud").innerHTML='Three.js 三個 CDN 都載入失敗（可能離線或被擋），地圖降級中；時間軸與百科仍可使用。 <button class="btn" onclick="initMap()">重新載入地圖</button>';
+   return;
+  }
+ }
  renderer=new THREE.WebGLRenderer({antialias:true});
  renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
  wrap.appendChild(renderer.domElement);
