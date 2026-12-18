@@ -454,15 +454,20 @@ table.lifespan th{color:var(--muted);font-size:13px;white-space:nowrap}
  <section class="page" id="page-ai">
   <div class="ai-wrap">
    <h2>AI 預測與對話</h2>
-   <div class="note">這裡跑的是真正的 AI 語言模型（Qwen2.5，透過 Transformers.js 在你的瀏覽器裡運算），不是資料庫查詢也不是寫死的規則。網站資料庫只提供事實背景給模型參考，回答與機率都由模型生成。第一次使用要下載模型（約 0.5 到 1 GB，瀏覽器會快取），有 WebGPU 會快很多。模型小、可能講錯，預測不是官方劇情，機率是模型估算。</div>
-   <div class="ai-actions">
-    <label>AI 模型<select id="aiModelSelect">
-     <option value="onnx-community/Qwen2.5-1.5B-Instruct" selected>Qwen2.5 1.5B（較聰明，下載較大）</option>
-     <option value="onnx-community/Qwen2.5-0.5B-Instruct">Qwen2.5 0.5B（較快，下載較小）</option>
-    </select></label>
-    <button class="btn" id="aiLoadBtn">載入 AI 模型</button>
-    <span class="muted" id="aiModelStatus">模型尚未載入，按載入或直接送出問題會自動載入。</span>
+   <div class="note">這裡跑的是真正的 AI 語言模型，由 PandaPanda 伺服器上的 Ollama 直接運算（qwen3:4b），不用在你的瀏覽器下載模型。網站資料庫只提供事實背景給模型參考，回答與機率都由模型生成，不是資料庫查詢冒充。登入網站帳號後，你的查詢與 AI 對話紀錄會儲存在伺服器，換裝置登入也看得到。模型可能講錯，預測不是官方劇情，機率是模型估算。</div>
+   <div class="ai-actions" id="aiLoginBox">
+    <label>帳號<input id="aiUsername" type="text" autocomplete="username" placeholder="網站帳號"></label>
+    <label>密碼<input id="aiPassword" type="password" autocomplete="current-password" placeholder="網站密碼"></label>
+    <button class="btn primary" id="aiLoginBtn">登入</button>
+    <button class="btn" id="aiLogoutBtn" style="display:none">登出</button>
+    <span class="muted" id="aiModelStatus">檢查伺服器 AI 狀態中…</span>
    </div>
+   <div class="ai-actions">
+    <button class="btn" id="aiHistoryBtn">我的對話紀錄</button>
+    <button class="btn" id="aiQueryBtn">我的查詢紀錄</button>
+    <button class="btn" id="aiHistoryClearBtn">清除對話紀錄</button>
+   </div>
+   <div id="aiHistoryBox"></div>
    <div class="ai-actions">
     <button class="btn primary" id="aiFutureBtn">預測未來五件事</button>
     <button class="btn" id="aiFutureAgainBtn">換一個情境再預測</button>
@@ -2166,8 +2171,7 @@ async function aiAskModel(q,mode){
  aiBusy=true;
  var status=aiAddMsg("bot","AI 模型準備中…");
  try{
-  if(!window.WarriorsAI)throw new Error("模型模組尚未載入，請確認網路可連到 CDN。");
-  await window.WarriorsAI.load(function(t){status.innerHTML=aiEsc(t);});
+  if(!warriorsToken()){status.innerHTML="請先在上方登入網站帳號，AI 由伺服器運算，登入後對話與查詢紀錄會儲存在伺服器。";aiBusy=false;return;}
   var ctx=aiContext(q);
   var options=mode==="options"?aiParseOptions(q):null;
   var isProb=mode==="future"||options||/(預測|機率|接下來|未來|會不會|會怎樣|最可能|誰.*族長)/.test(q);
@@ -2180,21 +2184,19 @@ async function aiAskModel(q,mode){
   }else{
    user="背景事實：\n"+ctx.context+"\n\n問題："+q+"\n\n根據背景事實直接回答，簡潔清楚。背景沒有答案就明說資料不足，不要編造。";
   }
-  status.innerHTML="AI 模型思考中…";
-  var out=await window.WarriorsAI.generate(system,user,function(partial){
-   if(!isProb)status.innerHTML=aiEsc(partial).replace(/\n/g,"<br>");
-  });
+  status.innerHTML="伺服器 AI 運算中（qwen3:4b）…";
+  var out=await warriorsAiChat(system,user);
   var links=ctx.chars.map(function(c){return{type:"character",id:c.characterId,label:c.name};})
    .concat(ctx.books.map(function(b){return{type:"book",id:b.bookId,label:b.title};}));
   if(isProb){
    var items=aiParseProbJSON(out,options);
-   if(items)status.innerHTML="AI 模型（"+aiEsc(window.WarriorsAI.modelName())+"）的推估："+aiProbHTML(items)+aiLinksHTML(links);
+   if(items)status.innerHTML="伺服器 AI 模型（qwen3:4b）的推估："+aiProbHTML(items)+aiLinksHTML(links);
    else status.innerHTML="AI 模型回答（未成功解析成機率表，原文如下）：<br>"+aiEsc(out).replace(/\n/g,"<br>")+aiLinksHTML(links);
   }else{
    status.innerHTML=aiEsc(out).replace(/\n/g,"<br>")+aiLinksHTML(links);
   }
  }catch(err){
-  status.innerHTML="AI 模型載入或生成失敗："+aiEsc(err&&err.message?err.message:err)+"。這裡不會改用資料庫查詢假裝 AI。請確認網路、瀏覽器支援 WebGPU 或有足夠記憶體，再按載入重試；也可以換 0.5B 小模型。";
+  status.innerHTML="伺服器 AI 運算失敗："+aiEsc(err&&err.message?err.message:err)+"。這裡不會改用資料庫查詢假裝 AI。請確認已登入、伺服器開著，再重試。";
  }finally{aiBusy=false;}
 }
 function aiAsk(q){
@@ -2205,7 +2207,7 @@ function aiAsk(q){
 function aiInitChat(){
  var box=$("aiChat");
  if(box&&!box.children.length){
-  aiAddMsg("bot","我是跑在你瀏覽器裡的 Qwen2.5 語言模型。第一次回答前要先下載模型。選項問題要把選項寫出來，例如：鴉羽會退休、戰死、還是成為族長？");
+  aiAddMsg("bot","我是跑在 PandaPanda 伺服器上的 qwen3:4b 語言模型，不用下載。先登入，問完會自動儲存對話紀錄。選項問題要把選項寫出來，例如：鴉羽會退休、戰死、還是成為族長？");
  }
 }
 var aiSend=$("aiSend"),aiInput=$("aiInput");
@@ -2222,20 +2224,6 @@ function aiDoFuture(){
 }
 if(fb)fb.addEventListener("click",aiDoFuture);
 if(fab)fab.addEventListener("click",aiDoFuture);
-var aiLoadBtn=$("aiLoadBtn");
-if(aiLoadBtn)aiLoadBtn.addEventListener("click",async function(){
- var st=$("aiModelStatus");
- try{
-  if(!window.WarriorsAI)throw new Error("模型模組尚未載入，請確認網路可連到 CDN。");
-  await window.WarriorsAI.load(function(t){if(st)st.textContent=t;});
-  if(st)st.textContent="AI 模型已載入："+window.WarriorsAI.modelName()+"，可以開始問了。";
- }catch(err){if(st)st.textContent="載入失敗："+(err&&err.message?err.message:err);}
-});
-var aiModelSel=$("aiModelSelect");
-if(aiModelSel)aiModelSel.addEventListener("change",function(){
- if(window.WarriorsAI)window.WarriorsAI.reset();
- var st=$("aiModelStatus");if(st)st.textContent="已切換模型，尚未載入。按載入或直接送出問題。";
-});
 document.addEventListener("click",function(e){
  var b=e.target.closest("[data-ai-open]");if(!b)return;
  var type=b.dataset.aiOpen,id=b.dataset.aiId;
@@ -2243,6 +2231,91 @@ document.addEventListener("click",function(e){
  else if(type==="book")showBook(id);
  else if(type==="clan")openClan(id);
 });
+
+/* ===== 伺服器 AI + 登入儲存 ===== */
+function warriorsServer(){return (localStorage.getItem("warriorsServer")||"https://tile-amber-unit.ngrok-free.dev").replace(/\/$/,"");}
+function warriorsToken(){return localStorage.getItem("warriorsSessionToken")||"";}
+async function warriorsFetch(path,opts){
+ opts=opts||{};opts.headers=Object.assign({"Content-Type":"application/json","ngrok-skip-browser-warning":"1"},opts.headers||{});
+ var t=warriorsToken();if(t)opts.headers["X-Session-Token"]=t;
+ var r=await fetch(warriorsServer()+path,opts);
+ var data=await r.json().catch(function(){return{};});
+ if(!r.ok||data.success===false)throw new Error(data.msg||("伺服器回應 "+r.status));
+ return data;
+}
+async function warriorsAiChat(system,user){
+ var data=await warriorsFetch("/api/warriors/ai/chat",{method:"POST",body:JSON.stringify({messages:[{role:"system",content:system},{role:"user",content:user}]})});
+ return data.answer;
+}
+function warriorsSaveQuery(type,query,result){
+ if(!warriorsToken()||!query)return;
+ warriorsFetch("/api/warriors/query/save",{method:"POST",body:JSON.stringify({type:type,query:query,result:result||""})}).catch(function(){});
+}
+function aiLoginUI(){
+ var logged=!!warriorsToken(),name=localStorage.getItem("warriorsUsername")||"";
+ var st=$("aiModelStatus");
+ if($("aiLogoutBtn"))$("aiLogoutBtn").style.display=logged?"":"none";
+ if($("aiLoginBtn"))$("aiLoginBtn").style.display=logged?"none":"";
+ if(st&&logged)st.textContent="已登入："+name+"，AI 由伺服器運算，對話與查詢會自動儲存。";
+}
+async function aiCheckStatus(){
+ var st=$("aiModelStatus");
+ try{
+  var d=await warriorsFetch("/api/warriors/ai/status");
+  if(st&&!warriorsToken())st.textContent="伺服器 AI 就緒（"+d.model+"），登入後開始問。";
+  aiLoginUI();
+ }catch(e){if(st)st.textContent="伺服器 AI 連不上："+e.message+"（伺服器可能關著）";}
+}
+var aiLoginBtn=$("aiLoginBtn");
+if(aiLoginBtn)aiLoginBtn.addEventListener("click",async function(){
+ var st=$("aiModelStatus");
+ try{
+  var d=await warriorsFetch("/api/warriors/login",{method:"POST",body:JSON.stringify({username:$("aiUsername").value.trim(),password:$("aiPassword").value})});
+  localStorage.setItem("warriorsSessionToken",d.token);
+  localStorage.setItem("warriorsUsername",d.username);
+  $("aiPassword").value="";
+  aiLoginUI();
+ }catch(e){if(st)st.textContent="登入失敗："+e.message;}
+});
+var aiLogoutBtn=$("aiLogoutBtn");
+if(aiLogoutBtn)aiLogoutBtn.addEventListener("click",async function(){
+ try{await warriorsFetch("/api/warriors/logout",{method:"POST",body:"{}"});}catch(e){}
+ localStorage.removeItem("warriorsSessionToken");localStorage.removeItem("warriorsUsername");
+ aiLoginUI();aiCheckStatus();
+});
+function aiRenderHistory(items,kind){
+ var box=$("aiHistoryBox");if(!box)return;
+ if(!items.length){box.innerHTML='<p class="muted">還沒有紀錄。</p>';return;}
+ box.innerHTML=items.map(function(h){
+  var when=new Date(h.time).toLocaleString("zh-TW");
+  if(kind==="query")return '<div class="camp-detail"><b>'+aiEsc(h.query)+'</b> <span class="muted">'+aiEsc(h.type)+'｜'+when+'</span>'+(h.result?'<br>'+aiEsc(h.result):"")+'</div>';
+  return '<div class="camp-detail"><b>問：'+aiEsc(h.question)+'</b> <span class="muted">'+when+'｜'+aiEsc(h.model||"")+'</span><br>'+aiEsc(h.answer).replace(/\n/g,"<br>")+'</div>';
+ }).join("");
+}
+var aiHistoryBtn=$("aiHistoryBtn");
+if(aiHistoryBtn)aiHistoryBtn.addEventListener("click",async function(){
+ try{var d=await warriorsFetch("/api/warriors/ai/history");aiRenderHistory(d.history,"chat");}
+ catch(e){$("aiHistoryBox").innerHTML='<p class="muted">'+aiEsc(e.message)+'</p>';}
+});
+var aiQueryBtn=$("aiQueryBtn");
+if(aiQueryBtn)aiQueryBtn.addEventListener("click",async function(){
+ try{var d=await warriorsFetch("/api/warriors/query/history");aiRenderHistory(d.queries,"query");}
+ catch(e){$("aiHistoryBox").innerHTML='<p class="muted">'+aiEsc(e.message)+'</p>';}
+});
+var aiHistoryClearBtn=$("aiHistoryClearBtn");
+if(aiHistoryClearBtn)aiHistoryClearBtn.addEventListener("click",async function(){
+ try{await warriorsFetch("/api/warriors/ai/history/delete",{method:"POST",body:JSON.stringify({id:"all"})});aiRenderHistory([],"chat");}
+ catch(e){$("aiHistoryBox").innerHTML='<p class="muted">'+aiEsc(e.message)+'</p>';}
+});
+var searchSaveTimer=null;
+var searchInputEl=$("searchInput");
+if(searchInputEl)searchInputEl.addEventListener("input",function(){
+ clearTimeout(searchSaveTimer);
+ var q=searchInputEl.value.trim();if(q.length<2)return;
+ searchSaveTimer=setTimeout(function(){warriorsSaveQuery("search",q,"");},1500);
+});
+aiCheckStatus();
+
 aiInitChat();
 
 /* 自訂下拉 */
