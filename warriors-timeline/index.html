@@ -486,6 +486,7 @@ table.lifespan th{color:var(--muted);font-size:13px;white-space:nowrap}
    <div class="ai-inputrow">
     <input id="aiInput" type="text" placeholder="問 AI 模型：預測、選項機率，或普通問題" autocomplete="off">
     <button class="btn primary" id="aiSend">送出</button>
+    <button class="btn" id="aiStop" style="display:none">停止生成</button>
    </div>
   </div>
  </section>
@@ -2163,10 +2164,11 @@ function aiParseProbJSON(text,options){
  }
  return aiNormalize(items.slice(0,5));
 }
-var aiBusy=false;
+var aiBusy=false;var aiAbort=null;
 async function aiAskModel(q,mode){
- if(aiBusy){aiAddMsg("bot","模型還在生成上一題，等它講完再問。");return;}
- aiBusy=true;
+ if(aiBusy){aiAddMsg("bot","上一題還在生成。按「停止生成」停掉它，就可以送下一題。");return;}
+ aiBusy=true;aiAbort=new AbortController();
+ if($("aiStop"))$("aiStop").style.display="";
  var status=aiAddMsg("bot","AI 模型準備中…");
  try{
   if(!warriorsToken()){status.innerHTML="請先在上方登入網站帳號，AI 由伺服器運算，登入後對話與查詢紀錄會儲存在伺服器。";aiBusy=false;return;}
@@ -2196,8 +2198,8 @@ async function aiAskModel(q,mode){
    status.innerHTML=aiEsc(out).replace(/\n/g,"<br>")+aiLinksHTML(links);
   }
  }catch(err){
-  status.innerHTML="伺服器 AI 運算失敗："+aiEsc(err&&err.message?err.message:err)+"。這裡不會改用資料庫查詢假裝 AI。請確認已登入、伺服器開著，再重試。";
- }finally{aiBusy=false;}
+  status.innerHTML=(err&&err.message==="已停止生成")?"已停止生成。可以直接送下一題。":("伺服器 AI 運算失敗："+aiEsc(err&&err.message?err.message:err)+"。這裡不會改用資料庫查詢假裝 AI。請確認已登入、伺服器開著，再重試。");
+ }finally{aiBusy=false;aiAbort=null;if($("aiStop"))$("aiStop").style.display="none";}
 }
 function aiAsk(q){
  q=String(q||"").trim();if(!q)return;
@@ -2212,6 +2214,8 @@ function aiInitChat(){
 }
 var aiSend=$("aiSend"),aiInput=$("aiInput");
 if(aiSend)aiSend.addEventListener("click",function(){aiAsk(aiInput.value);aiInput.value="";});
+var aiStopBtn=$("aiStop");
+if(aiStopBtn)aiStopBtn.addEventListener("click",function(){if(aiAbort)aiAbort.abort();});
 if(aiInput)aiInput.addEventListener("keydown",function(e){if(e.key==="Enter"){aiAsk(aiInput.value);aiInput.value="";}});
 var ex=$("aiExamples");
 if(ex)ex.addEventListener("click",function(e){
@@ -2238,16 +2242,19 @@ function warriorsToken(){return localStorage.getItem("panda_session_token")||"";
 async function warriorsFetch(path,opts){
  opts=opts||{};opts.headers=Object.assign({"Content-Type":"application/json","ngrok-skip-browser-warning":"1"},opts.headers||{});
  var t=warriorsToken();if(t)opts.headers["X-Session-Token"]=t;
- var ctrl=new AbortController();var timer=setTimeout(function(){ctrl.abort();},opts.timeoutMs||20000);opts.signal=ctrl.signal;delete opts.timeoutMs;
+ var ctrl=new AbortController();var timer=setTimeout(function(){ctrl.abort();},opts.timeoutMs||20000);delete opts.timeoutMs;
+ var ext=opts.signal;delete opts.signal;
+ if(ext){if(ext.aborted)ctrl.abort();else ext.addEventListener("abort",function(){ctrl.abort();},{once:true});}
+ opts.signal=ctrl.signal;
  var r;
- try{r=await fetch(warriorsServer()+path,opts);}catch(e){clearTimeout(timer);throw new Error(e&&e.name==="AbortError"?"伺服器沒有回應（逾時），不是還在生成，請稍後重試":("連不上伺服器："+(e&&e.message?e.message:e)));}
+ try{r=await fetch(warriorsServer()+path,opts);}catch(e){clearTimeout(timer);throw new Error((ext&&ext.aborted)?"已停止生成":(e&&e.name==="AbortError"?"伺服器沒有回應（逾時），不是還在生成，請稍後重試":("連不上伺服器："+(e&&e.message?e.message:e))));}
  clearTimeout(timer);
  var data=await r.json().catch(function(){return{};});
  if(!r.ok||data.success===false)throw new Error(data.msg||("伺服器回應 "+r.status));
  return data;
 }
 async function warriorsAiChat(system,user){
- var data=await warriorsFetch("/api/warriors/ai/chat",{method:"POST",body:JSON.stringify({messages:[{role:"system",content:system},{role:"user",content:user}]}),timeoutMs:170000});
+ var data=await warriorsFetch("/api/warriors/ai/chat",{method:"POST",body:JSON.stringify({messages:[{role:"system",content:system},{role:"user",content:user}]}),timeoutMs:170000,signal:aiAbort?aiAbort.signal:null});
  return data.answer;
 }
 function warriorsSaveQuery(type,query,result){
