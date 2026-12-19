@@ -2669,6 +2669,7 @@ window.WarriorsAI={
    const i=document.getElementById("tlDayInput"); if(i)i.value=Math.round(centerDay);
  }
  window.syncNav=syncNav;
+ window.setFocusId=function(id){focusId=id;};
  const slider=document.getElementById("tlSlider");
  if(slider)slider.addEventListener("input",()=>{ centerDay=Number(slider.value); renderTimeline();
    const i=document.getElementById("tlDayInput"); if(i)i.value=centerDay; });
@@ -2690,6 +2691,69 @@ window.WarriorsAI={
   +".fam-tree li::before{content:'';position:absolute;left:-14px;top:12px;width:10px;border-top:2px solid var(--line,#334)}";
  document.head.appendChild(style);
  syncNav();
+})();
+
+</script>
+<script>
+/* ===== 部曲角色列表組合比較：多個部曲／外傳角色 + 指定角色壽命 + 焦點角色一生，同頁比較 ===== */
+(function(){
+ const ARCS=[...new Set(WARRIORS_DB.books.map(b=>b.arc))];
+ function charsOfArcs(arcs){
+   const bids=new Set(WARRIORS_DB.books.filter(b=>arcs.includes(b.arc)).map(b=>b.bookId));
+   return WARRIORS_DB.characters.filter(c=>(c.appearsIn||[]).some(x=>bids.has(x))).map(c=>c.characterId);
+ }
+ window.compareArcs=function(arcs,extraIds,focus){
+   const ids=new Set(charsOfArcs(arcs));
+   (extraIds||[]).forEach(x=>{if(CHARS[x])ids.add(x);});
+   if(focus&&CHARS[focus])ids.add(focus);
+   lifeChars.clear(); ids.forEach(x=>lifeChars.add(x));
+   if(focus&&CHARS[focus]){ if(window.setFocusId)setFocusId(focus); /* 焦點放第一位，簡潔區顯示牠的一生 */
+     const rest=[...lifeChars].filter(x=>x!==focus);
+     lifeChars.clear(); lifeChars.add(focus); rest.forEach(x=>lifeChars.add(x));
+   }
+   syncLifeBoxes();
+   const rows=[...lifeChars].map(x=>CHARS[x]).filter(Boolean);
+   const lo=Math.min(...rows.map(x=>x.birthDay==null?NOW_DAY:x.birthDay));
+   const hi=Math.max(...rows.map(x=>x.deathDay==null?NOW_DAY:x.deathDay));
+   const span=Math.max(120,(hi-lo)*1.25);
+   scale=span>1440?"year":span>360?"season":span>120?"moon":"day";
+   const sel=document.getElementById("lowerScale"); if(sel)sel.value=scale;
+   centerDay=Math.round((lo+hi)/2);
+   switchTab("timeline"); renderTimeline();
+   if(window.syncNav)syncNav();
+   const note=document.getElementById("arcCompareNote");
+   if(note)note.textContent="目前同頁比較："+arcs.join("、")+" 的角色列表共 "+rows.length+" 位"
+     +((extraIds&&extraIds.length)?"，含指定角色 "+extraIds.map(x=>CHARS[x]?CHARS[x].name:x).join("、")+" 的壽命":"")
+     +(focus&&CHARS[focus]?"，上方焦點是"+CHARS[focus].name+"的一生":"")+"。比較表在下方，同一時間尺度，壽命數字直接顯示；勾選區可再增減。";
+   window.scrollTo({top:0,behavior:"smooth"});
+ };
+ const box=document.createElement("details");
+ box.className="compare-picker"; box.open=true; box.id="arcCompareBox";
+ box.innerHTML='<summary>部曲角色列表組合比較（勾部曲，一次比一整批）</summary>'
+  +'<div class="compare-tools" id="arcChecks">'
+  +ARCS.map(a=>'<label><input type="checkbox" value="'+esc(a)+'"> '+esc(a)+'（'+charsOfArcs([a]).length+' 位）</label>').join("")
+  +'</div>'
+  +'<div class="compare-tools">'
+  +'<button class="btn primary" id="arcCompareGo">用勾選的部曲角色列表比較</button>'
+  +'<button class="btn" id="arcPresetExample">一、四、六部曲＋外傳角色列表＋火星、灰紋壽命＋烏掌的一生</button>'
+  +'</div>'
+  +'<p class="muted" id="arcCompareNote">角色列表依收錄的登場書籍推得；外傳目前收錄古代外傳與重要外傳共 9 本，不是全部 15 本外傳，未收錄的外傳角色不在列表內。</p>';
+ const picker=document.getElementById("comparePicker");
+ if(picker)picker.parentNode.insertBefore(box,picker);
+ const go=document.getElementById("arcCompareGo");
+ if(go)go.onclick=()=>{
+   const arcs=[...document.querySelectorAll("#arcChecks input:checked")].map(x=>x.value);
+   if(!arcs.length){document.getElementById("arcCompareNote").textContent="先勾至少一個部曲或外傳。";return;}
+   compareArcs(arcs,[],null);
+ };
+ const preset=document.getElementById("arcPresetExample");
+ if(preset)preset.onclick=()=>{
+   document.querySelectorAll("#arcChecks input").forEach(x=>{
+     x.checked=["首部曲","四部曲 星預兆","六部曲 幽暗異象","古代外傳","重要外傳"].includes(x.value);
+   });
+   compareArcs(["首部曲","四部曲 星預兆","六部曲 幽暗異象","古代外傳","重要外傳"],
+     ["firestar","graystripe"],"ravenpaw");
+ };
 })();
 
 </script>
