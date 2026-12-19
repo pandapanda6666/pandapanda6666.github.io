@@ -342,6 +342,12 @@ input[type=checkbox]:checked::after{content:"";position:absolute;left:5px;top:1p
 .uni-dot{position:absolute;top:4px;width:12px;height:12px;border-radius:50%;transform:translateX(-50%);border:2px solid #0d1511;cursor:pointer;padding:0}
 .uni-legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0;font-size:13px}
 .uni-legend i{display:inline-block;width:22px;height:10px;border-radius:5px;margin-right:6px;vertical-align:middle}
+#uniList{grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:6px}
+#uniList label{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:start;padding:7px 9px}
+#uniList label>span{min-width:0;overflow-wrap:normal;word-break:normal;line-height:1.45}
+#arcExtraList{grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr))}
+#arcExtraList label{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:start}
+#arcExtraList label>span{min-width:0;overflow-wrap:normal;word-break:normal}
 .cat-tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;color:#0d1511;font-weight:700;margin-right:6px}
 @media(max-width:640px){.uni-row{grid-template-columns:110px 1fr}}
 </style>
@@ -350,7 +356,7 @@ input[type=checkbox]:checked::after{content:"";position:absolute;left:5px;top:1p
 <header>
  <div class="head">
   <div class="title-row">
-   <h1>貓戰士時空圖鑑<span class="sub">故事線・雙軌時間軸・角色與書籍百科・3D 領地地圖</span></h1>
+   <h1>貓戰士時空圖鑑<span class="sub">故事線・單一彩色時間軸・角色與書籍百科・3D 領地地圖</span></h1>
    <div class="searchbox">
     <input id="searchInput" type="search" placeholder="搜尋角色／書籍／地點／標籤（繁中、英文、簡中、舊名都可以）" autocomplete="off">
     <div id="searchDrop" role="listbox" aria-label="搜尋結果"></div>
@@ -2884,8 +2890,8 @@ window.WarriorsAI={
    const q=(document.getElementById("arcExtraSearch").value||"").trim().toLowerCase();
    const list=WARRIORS_DB.characters.filter(c=>!q||charKeys(c).includes(q)||extra.has(c.characterId));
    document.getElementById("arcExtraList").innerHTML=list.slice(0,300).map(c=>
-     '<label><input type="checkbox" value="'+c.characterId+'"'+(extra.has(c.characterId)?" checked":"")+'> '
-     +esc(c.name)+' <span class="muted">'+esc(ageText(c))+'</span></label>').join("");
+     '<label><input type="checkbox" value="'+c.characterId+'"'+(extra.has(c.characterId)?" checked":"")+'><span>'
+     +esc(c.name)+' <span class="muted">'+esc(ageText(c))+'</span></span></label>').join("");
    document.getElementById("arcExtraCount").textContent="已指定 "+extra.size+" 位";
  }
  document.getElementById("arcExtraSearch").addEventListener("input",renderExtra);
@@ -2987,9 +2993,9 @@ window.WarriorsAI={
  function renderList(){
    const list=filtered();
    document.getElementById("uniList").innerHTML=list.map(i=>
-     '<label><input type="checkbox" value="'+esc(i.key)+'"'+(selected.has(i.key)?" checked":"")+'> '
+     '<label><input type="checkbox" value="'+esc(i.key)+'"'+(selected.has(i.key)?" checked":"")+'><span>'
      +'<span class="muted">['+esc(i.cat)+']</span> '+esc(i.label)
-     +' <span class="muted">'+esc(i.sub)+'｜Day '+i.lo+' 至 '+i.hi+'</span></label>').join("")
+     +' <span class="muted">'+esc(i.sub)+'｜Day '+i.lo+' 至 '+i.hi+'</span></span></label>').join("")
      ||'<p class="muted">沒有符合的項目。</p>';
    document.getElementById("uniCount").textContent="已勾選 "+selected.size+" / 全部 "+ITEMS.length+" 項";
  }
@@ -3077,7 +3083,7 @@ window.WarriorsAI={
    +'<div style="margin-top:10px">'+exportMenuHTML("char:"+c.characterId)+'</div>'
    +'<div class="simple-ms">'+c.milestones.map(m=>'<button data-life="'+c.characterId+','+m.day+'" title="'+esc(m.note)+'">'+esc(m.label)+'・Day '+m.day+'</button>').join("")+'</div></div>';
   h+='<div class="compare-box" style="margin-top:12px"><h3>時間軸（已勾選 '+(rows.length-1)+' 項＋焦點角色，Day '+lo+' 至 Day '+hi+'）</h3>'
-   +'<div class="uni-legend">'+ORDER.filter(k=>rows.some(r=>r.cat===k)).map(k=>'<span><i style="background:'+COLORS[k]+'"></i>'+k+'</span>').join("")+'</div>'
+   +'<div class="uni-legend">'+ORDER.map(k=>'<span><i style="background:'+COLORS[k]+'"></i>'+k+'</span>').join("")+'</div>'
    +'<div class="uni-axis">'+ticks+'</div>'
    +rows.slice(0,showN).map(r=>{
       const left=(r.lo-lo)/rng*100,width=Math.max(0.7,(r.hi-r.lo)/rng*100);
@@ -3101,11 +3107,12 @@ window.WarriorsAI={
   const boxEl=document.querySelector("#timeline .compare-box");
   if(boxEl){
    boxEl.style.cursor="grab";boxEl.title="拖曳平移時間軸，滾輪縮放，雙擊回到全部範圍";
-   let drag=null;
-   boxEl.addEventListener("pointerdown",e=>{if(e.target.closest("button"))return;drag={x:e.clientX,lo:lo,hi:hi,w:boxEl.clientWidth};boxEl.setPointerCapture(e.pointerId);boxEl.style.cursor="grabbing";});
-   boxEl.addEventListener("pointermove",e=>{if(!drag)return;const shift=(e.clientX-drag.x)/drag.w*(drag.hi-drag.lo);
-     window._uniWindow=[Math.round(drag.lo-shift),Math.round(drag.hi-shift)];renderTimeline();});
-   boxEl.addEventListener("pointerup",()=>{drag=null;});
+   boxEl.addEventListener("pointerdown",e=>{if(e.target.closest("button")||e.button!==0)return;
+     const drag={x:e.clientX,lo:lo,hi:hi,w:boxEl.clientWidth};
+     const move=ev=>{const shift=(ev.clientX-drag.x)/drag.w*(drag.hi-drag.lo);
+       window._uniWindow=[Math.round(drag.lo-shift),Math.round(drag.hi-shift)];renderTimeline();};
+     const up=()=>{window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",up);};
+     window.addEventListener("pointermove",move);window.addEventListener("pointerup",up);});
    boxEl.addEventListener("wheel",e=>{e.preventDefault();const f=e.deltaY>0?1.25:0.8;const mid=(lo+hi)/2,half=(hi-lo)/2*f;
      window._uniWindow=[Math.round(mid-half),Math.round(mid+half)];renderTimeline();},{passive:false});
    boxEl.addEventListener("dblclick",()=>{window._uniWindow=null;renderTimeline();});
