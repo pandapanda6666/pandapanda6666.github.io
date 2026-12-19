@@ -350,6 +350,18 @@ input[type=checkbox]:checked::after{content:"";position:absolute;left:5px;top:1p
 #arcExtraList label>span{min-width:0;overflow-wrap:normal;word-break:normal}
 .cat-tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;color:#0d1511;font-weight:700;margin-right:6px}
 @media(max-width:640px){.uni-row{grid-template-columns:110px 1fr}}
+
+.uni-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.uni-tools select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.uni-mini{position:relative;height:34px;background:#101a14;border:1px solid var(--line);border-radius:8px;margin:6px 0 10px;overflow:hidden}
+.uni-mini i{position:absolute;height:5px;border-radius:3px;opacity:.85}
+.uni-mini .brush{position:absolute;top:0;bottom:0;border:2px solid var(--gold);background:rgba(232,182,76,.14);border-radius:6px;box-sizing:border-box}
+.uni-row{border-radius:8px;padding:4px 6px}
+.uni-row:nth-child(even){background:rgba(255,255,255,.025)}
+.uni-row:hover{background:rgba(232,182,76,.10)}
+.uni-bar{box-shadow:inset 0 -3px 0 rgba(0,0,0,.25)}
+.uni-bar b{position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:11px;color:#14100a;white-space:nowrap}
+.uni-now{position:absolute;top:0;bottom:0;width:2px;background:#fff;opacity:.55}
 </style>
 </head>
 <body>
@@ -1668,6 +1680,22 @@ function renderSimpleTimeline(){
   const lo=Math.min(...rows.map(x=>x.birthDay==null?NOW_DAY:x.birthDay));
   const hi=Math.max(...rows.map(x=>x.deathDay==null?NOW_DAY:x.deathDay));
   const rng=Math.max(1,hi-lo);
+  /* 空白壓縮：沒有任何勾選項目覆蓋的長空白段縮成一小段，跨兩千年的比較才看得清 */
+  let mapX=d=>(d-lo)/rng*100;
+  if(window._uniCompress){
+   const cov=rows.map(r=>[Math.max(lo,r.lo),Math.min(hi,r.hi)]).filter(s=>s[1]>=s[0]).sort((a,b)=>a[0]-b[0]);
+   const segs=[];let cur=null;
+   cov.forEach(s=>{if(!cur)cur=[s[0],s[1]];else if(s[0]<=cur[1]+60)cur[1]=Math.max(cur[1],s[1]);else{segs.push(cur);cur=[s[0],s[1]];}});
+   if(cur)segs.push(cur);
+   if(segs.length>1){
+    const gapW=2.5;let total=0;const parts=[];
+    segs.forEach((s,i)=>{if(i>0){parts.push({gap:true,from:segs[i-1][1],to:s[0],w:gapW});total+=gapW;}
+     const w=Math.max(4,(s[1]-s[0])/rng*100);parts.push({from:s[0],to:s[1],w});total+=w;});
+    let acc=0;parts.forEach(p=>{p.x0=acc/total*100;p.x1=(acc+p.w)/total*100;acc+=p.w;});
+    mapX=d=>{for(const p of parts){if(d<=p.to){const t=p.to===p.from?0:(d-p.from)/(p.to-p.from);return p.x0+Math.max(0,Math.min(1,t))*(p.x1-p.x0);}}return 100;};
+    window._uniGaps=parts.filter(p=>p.gap).map(p=>({x:(p.x0+p.x1)/2,from:p.from,to:p.to}));
+   }else window._uniGaps=[];
+  }else window._uniGaps=[];
   const showN=Math.min(rows.length,window._compareShow||200);
   const compact=rows.length>12;
   h+='<div class="compare-box"><h3>角色比較：已勾選 '+rows.length+' 位（同一時間尺度，Day '+lo+' 至 Day '+hi+'）</h3>'
@@ -3021,6 +3049,22 @@ window.WarriorsAI={
      .sort((a,b)=>a.lo-b.lo||a.hi-b.hi);
    const lo=Math.min(...rows.map(r=>r.lo)),hi=Math.max(...rows.map(r=>r.hi));
    const rng=Math.max(1,hi-lo);
+  /* 空白壓縮：沒有任何勾選項目覆蓋的長空白段縮成一小段，跨兩千年的比較才看得清 */
+  let mapX=d=>(d-lo)/rng*100;
+  if(window._uniCompress){
+   const cov=rows.map(r=>[Math.max(lo,r.lo),Math.min(hi,r.hi)]).filter(s=>s[1]>=s[0]).sort((a,b)=>a[0]-b[0]);
+   const segs=[];let cur=null;
+   cov.forEach(s=>{if(!cur)cur=[s[0],s[1]];else if(s[0]<=cur[1]+60)cur[1]=Math.max(cur[1],s[1]);else{segs.push(cur);cur=[s[0],s[1]];}});
+   if(cur)segs.push(cur);
+   if(segs.length>1){
+    const gapW=2.5;let total=0;const parts=[];
+    segs.forEach((s,i)=>{if(i>0){parts.push({gap:true,from:segs[i-1][1],to:s[0],w:gapW});total+=gapW;}
+     const w=Math.max(4,(s[1]-s[0])/rng*100);parts.push({from:s[0],to:s[1],w});total+=w;});
+    let acc=0;parts.forEach(p=>{p.x0=acc/total*100;p.x1=(acc+p.w)/total*100;acc+=p.w;});
+    mapX=d=>{for(const p of parts){if(d<=p.to){const t=p.to===p.from?0:(d-p.from)/(p.to-p.from);return p.x0+Math.max(0,Math.min(1,t))*(p.x1-p.x0);}}return 100;};
+    window._uniGaps=parts.filter(p=>p.gap).map(p=>({x:(p.x0+p.x1)/2,from:p.from,to:p.to}));
+   }else window._uniGaps=[];
+  }else window._uniGaps=[];
    const showN=Math.min(rows.length,window._uniShow||300);
    const div=document.createElement("div");
    div.className="compare-box"; div.id="uniCompareBox";
@@ -3068,28 +3112,57 @@ window.WarriorsAI={
     if(it&&!seen.has(uk)){seen.add(uk);rows.push({cat:it.cat,label:it.label,sub:it.sub,lo:it.lo,hi:it.hi});}});
   lifeChars.forEach(id=>{const x=CHARS[id];if(!x||seen.has("char:"+id))return;seen.add("char:"+id);
     rows.push({cat:"角色",label:x.name,sub:x.englishName+"｜"+ageText(x),lo:x.birthDay==null?NOW_DAY:x.birthDay,hi:x.deathDay==null?NOW_DAY:x.deathDay});});
-  rows.sort((a,b)=>ORDER.indexOf(a.cat)-ORDER.indexOf(b.cat)||a.lo-b.lo);
-  let lo=Math.min(...rows.map(r=>r.lo)),hi=Math.max(...rows.map(r=>r.hi));
+  const sortMode=window._uniSort||"cat";
+  if(sortMode==="start")rows.sort((a,b)=>a.lo-b.lo||ORDER.indexOf(a.cat)-ORDER.indexOf(b.cat));
+  else if(sortMode==="length")rows.sort((a,b)=>(b.hi-b.lo)-(a.hi-a.lo));
+  else if(sortMode==="name")rows.sort((a,b)=>a.label.localeCompare(b.label,"zh-Hant"));
+  else rows.sort((a,b)=>ORDER.indexOf(a.cat)-ORDER.indexOf(b.cat)||a.lo-b.lo);
+  const fullLo=Math.min(...rows.map(r=>r.lo)),fullHi=Math.max(...rows.map(r=>r.hi));
+  let lo=fullLo,hi=fullHi;
   if(window._uniWindow){lo=window._uniWindow[0];hi=window._uniWindow[1];}
   const rng=Math.max(1,hi-lo);
+  /* 空白壓縮：沒有任何勾選項目覆蓋的長空白段縮成一小段，跨兩千年的比較才看得清 */
+  let mapX=d=>(d-lo)/rng*100;
+  if(window._uniCompress){
+   const cov=rows.map(r=>[Math.max(lo,r.lo),Math.min(hi,r.hi)]).filter(s=>s[1]>=s[0]).sort((a,b)=>a[0]-b[0]);
+   const segs=[];let cur=null;
+   cov.forEach(s=>{if(!cur)cur=[s[0],s[1]];else if(s[0]<=cur[1]+60)cur[1]=Math.max(cur[1],s[1]);else{segs.push(cur);cur=[s[0],s[1]];}});
+   if(cur)segs.push(cur);
+   if(segs.length>1){
+    const gapW=2.5;let total=0;const parts=[];
+    segs.forEach((s,i)=>{if(i>0){parts.push({gap:true,from:segs[i-1][1],to:s[0],w:gapW});total+=gapW;}
+     const w=Math.max(4,(s[1]-s[0])/rng*100);parts.push({from:s[0],to:s[1],w});total+=w;});
+    let acc=0;parts.forEach(p=>{p.x0=acc/total*100;p.x1=(acc+p.w)/total*100;acc+=p.w;});
+    mapX=d=>{for(const p of parts){if(d<=p.to){const t=p.to===p.from?0:(d-p.from)/(p.to-p.from);return p.x0+Math.max(0,Math.min(1,t))*(p.x1-p.x0);}}return 100;};
+    window._uniGaps=parts.filter(p=>p.gap).map(p=>({x:(p.x0+p.x1)/2,from:p.from,to:p.to}));
+   }else window._uniGaps=[];
+  }else window._uniGaps=[];
   const showN=Math.min(rows.length,window._uniShow||300);
   let ticks="";const step=rng>3600?720:rng>1800?360:rng>720?180:rng>360?90:30;
   for(let d=Math.ceil(lo/step)*step;d<=hi;d+=step){
-    const left=(d-lo)/rng*100;if(left<3||left>97)continue;
+    const left=mapX(d);if(left<3||left>97)continue;
     ticks+='<span style="left:'+left+'%">Day '+d+'</span>';
   }
   let h='<div class="simple-life"><div class="simple-name">'+esc(c.name)+' 的一生</div>'
    +'<div class="simple-age">'+esc(ageText(c))+'</div><div class="simple-sub">'+esc(lifespanLine(c))+'</div>'
    +'<div style="margin-top:10px">'+exportMenuHTML("char:"+c.characterId)+'</div>'
    +'<div class="simple-ms">'+c.milestones.map(m=>'<button data-life="'+c.characterId+','+m.day+'" title="'+esc(m.note)+'">'+esc(m.label)+'・Day '+m.day+'</button>').join("")+'</div></div>';
-  h+='<div class="compare-box" style="margin-top:12px"><h3>時間軸（已勾選 '+(rows.length-1)+' 項＋焦點角色，Day '+lo+' 至 Day '+hi+'）</h3>'
+  h+='<div class="compare-box" style="margin-top:12px"><h3>時間軸（已勾選 '+(rows.length-1)+' 項＋焦點角色，Day '+lo+' 至 Day '+hi+'，共 '+(hi-lo)+' 天）</h3>'
+   +'<div class="uni-tools"><button class="btn" id="uniFit">看全部範圍</button><button class="btn" id="uniZoomIn">放大</button><button class="btn" id="uniZoomOut">縮小</button>'
+   +'<label>排序 <select id="uniSort"><option value="cat">依類別</option><option value="start">依開始時間</option><option value="length">依跨度長短</option><option value="name">依名字</option></select></label>'
+   +'<button class="btn" data-range="-3900,-1200">古代</button><button class="btn" data-range="-1200,900">舊森林</button><button class="btn" data-range="900,1800">大遷徙</button><button class="btn" data-range="1800,6050">湖泊時代</button>'
+   +'<label><input type="checkbox" id="uniCompress"> 壓縮空白段</label>'
+   +'<span class="muted">拖曳平移・滾輪縮放・雙擊回全部・小地圖點哪跳哪</span></div>'
    +'<div class="uni-legend">'+ORDER.map(k=>'<span><i style="background:'+COLORS[k]+'"></i>'+k+'</span>').join("")+'</div>'
-   +'<div class="uni-axis">'+ticks+'</div>'
+   +'<div class="uni-mini" id="uniMini" title="全覽小地圖：點一下跳到那段時間">'
+   +rows.slice(0,120).map((r,i)=>'<i style="left:'+((r.lo-fullLo)/Math.max(1,fullHi-fullLo)*100)+'%;width:'+Math.max(.6,(r.hi-r.lo)/Math.max(1,fullHi-fullLo)*100)+'%;top:'+(3+(i%5)*6)+'px;background:'+COLORS[r.cat]+'"></i>').join("")
+   +'<span class="brush" style="left:'+((lo-fullLo)/Math.max(1,fullHi-fullLo)*100)+'%;width:'+Math.max(2,(hi-lo)/Math.max(1,fullHi-fullLo)*100)+'%"></span></div>'
+   +'<div class="uni-axis">'+ticks+(window._uniGaps||[]).map(g=>'<span style="left:'+g.x+'%;color:var(--gold)" title="空白段 Day '+g.from+' 至 '+g.to+' 已壓縮">⋯</span>').join("")+'</div>'
    +rows.slice(0,showN).map(r=>{
-      const left=(r.lo-lo)/rng*100,width=Math.max(0.7,(r.hi-r.lo)/rng*100);
+      const left=mapX(Math.max(lo,r.lo)),width=Math.max(0.7,mapX(Math.min(hi,r.hi))-left);
       const bar=r.lo===r.hi
         ?'<span class="uni-dot" title="'+esc(r.label)+' Day '+r.lo+'" style="left:'+left+'%;background:'+COLORS[r.cat]+'"></span>'
-        :'<span class="uni-bar" title="'+esc(r.label)+' Day '+r.lo+' 至 '+r.hi+'" style="left:'+left+'%;width:'+width+'%;background:'+COLORS[r.cat]+'"></span>';
+        :'<span class="uni-bar" title="'+esc(r.label)+' Day '+r.lo+' 至 '+r.hi+'（'+(r.hi-r.lo)+' 天）" style="left:'+left+'%;width:'+width+'%;background:'+COLORS[r.cat]+'">'+(width>9?'<b>'+(r.hi-r.lo)+' 天</b>':'')+'</span>';
       return '<div class="uni-row"><div class="uni-name"><span class="cat-tag" style="background:'+COLORS[r.cat]+'">'+r.cat+'</span>'+esc(r.label)
        +'<small>'+esc(r.sub)+'｜Day '+r.lo+(r.lo===r.hi?"":" 至 "+r.hi)+'</small></div>'
        +'<div class="uni-track">'+bar+'</div></div>';
@@ -3102,6 +3175,19 @@ window.WarriorsAI={
     :'<p class="muted">這段時間沒有收錄事件。</p>')+'</div>';
   $("timeline").innerHTML=h;
   const tl=$("tlRange");if(tl)tl.textContent="目前顯示 Day "+lo+" 至 Day "+hi;
+  const sortSel=document.getElementById("uniSort");
+  if(sortSel){sortSel.value=window._uniSort||"cat";sortSel.onchange=()=>{window._uniSort=sortSel.value;renderTimeline();};}
+  const fitBtn=document.getElementById("uniFit");if(fitBtn)fitBtn.onclick=()=>{window._uniWindow=null;renderTimeline();};
+  const zi=document.getElementById("uniZoomIn"),zo=document.getElementById("uniZoomOut");
+  const zoom=f=>{const mid=(lo+hi)/2,half=(hi-lo)/2*f;window._uniWindow=[Math.round(mid-half),Math.round(mid+half)];renderTimeline();};
+  if(zi)zi.onclick=()=>zoom(.6);if(zo)zo.onclick=()=>zoom(1.6);
+  document.querySelectorAll("[data-range]").forEach(b=>b.onclick=()=>{const[a,bb]=b.dataset.range.split(",").map(Number);window._uniWindow=[a,bb];renderTimeline();});
+  const comp=document.getElementById("uniCompress");
+  if(comp){comp.checked=!!window._uniCompress;comp.onchange=()=>{window._uniCompress=comp.checked;renderTimeline();};}
+  const mini=document.getElementById("uniMini");
+  if(mini)mini.addEventListener("pointerdown",e=>{e.stopPropagation();const r=mini.getBoundingClientRect();
+    const day=fullLo+(e.clientX-r.left)/r.width*(fullHi-fullLo);const half=Math.max(90,(hi-lo)/2);
+    window._uniWindow=[Math.round(day-half),Math.round(day+half)];renderTimeline();});
   const more=document.getElementById("uniMore2");
   if(more)more.onclick=()=>{window._uniShow=(window._uniShow||300)+300;renderTimeline();};
   const boxEl=document.querySelector("#timeline .compare-box");
