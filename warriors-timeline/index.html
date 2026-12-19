@@ -2562,11 +2562,11 @@ Object.keys(hints).forEach(function(id){
 
 /* 教學導覽 */
 var tutorialSteps=[
- "先用上方搜尋找角色、書或地點，繁中、英文、舊名都可以。勾選會在時間軸標記，按開啟看詳情。",
- "時間軸預設簡潔模式：選一位看一生；想比較就在勾選比較區勾很多位，沒有上限，還能搜尋篩選後全選一整批。",
- "部族總表可以拉到任何時間，看那時全部部族有誰、幾歲、是什麼身分。",
- "AI 預測跑的是瀏覽器裡的 Qwen2.5 語言模型，第一次要下載。選項問題把選項寫出來，例如退休、戰死、還是成為族長。",
- "看到匯出按鈕就能存成文字、PDF、圖片、CSV 或 JSON。下拉選單點開後可以打字搜尋，不用慢慢滑。"
+ "第一步：在上方搜尋框打名字（例如鴉羽），點結果列開啟角色；勾結果前面的框，或在時間軸頁的勾選區勾選，項目就會出現在下方同一條時間軸。",
+ "第二步：時間軸只有一條，顏色區分類別（角色金、書籍藍、事件紅）。長條是跨度，圓點是單一事件。點任一列看細節，例如這本書發生時焦點角色幾歲。",
+ "第三步：跨度太長時開「壓縮空白段」，中間沒東西的幾千年會縮成一小段，不用左右捲。軸上方小地圖點哪跳哪，時代按鈕直接跳古代、舊森林、大遷徙、湖泊時代。",
+ "第四步：拖曳平移、滾輪縮放、雙擊回全部範圍。排序可以依類別、開始時間、跨度長短或名字。",
+ "第五步：3D 地圖用滾輪縮放、按住滾輪旋轉、右鍵平移、左鍵選地標。AI 頁籤登入官網帳號後可問伺服器上的真模型，對話會自動儲存。"
 ];
 var tutorialIndex=0;
 function tutorialRender(){
@@ -3113,11 +3113,11 @@ window.WarriorsAI={
   const seen=new Set(["char:"+c.characterId]);
   (window.universalSelected||new Set()).forEach(k=>{
     const it=(window.universalItems||{})[k];if(!it||seen.has(k))return;seen.add(k);
-    rows.push({cat:it.cat,label:it.label,sub:it.sub,lo:it.lo,hi:it.hi});
+    rows.push({cat:it.cat,label:it.label,sub:it.sub,lo:it.lo,hi:it.hi,key:k});
   });
   const KEYMAP={character:"char:",book:"book:",location:"loc:",clan:"clan:",era:"era:",tag:"tag:",event:"event:"};
   filters.forEach((f,key)=>{const uk=(KEYMAP[f.type]||"")+f.id;const it=(window.universalItems||{})[uk];
-    if(it&&!seen.has(uk)){seen.add(uk);rows.push({cat:it.cat,label:it.label,sub:it.sub,lo:it.lo,hi:it.hi});}});
+    if(it&&!seen.has(uk)){seen.add(uk);rows.push({cat:it.cat,label:it.label,sub:it.sub,lo:it.lo,hi:it.hi,key:uk});}});
   lifeChars.forEach(id=>{const x=CHARS[id];if(!x||seen.has("char:"+id))return;seen.add("char:"+id);
     rows.push({cat:"角色",label:x.name,sub:x.englishName+"｜"+ageText(x),lo:x.birthDay==null?NOW_DAY:x.birthDay,hi:x.deathDay==null?NOW_DAY:x.deathDay});});
   const sortMode=window._uniSort||"cat";
@@ -3171,10 +3171,11 @@ window.WarriorsAI={
       const bar=r.lo===r.hi
         ?'<span class="uni-dot" title="'+esc(r.label)+' Day '+r.lo+'" style="left:'+left+'%;background:'+COLORS[r.cat]+'"></span>'
         :'<span class="uni-bar" title="'+esc(r.label)+' Day '+r.lo+' 至 '+r.hi+'（'+(r.hi-r.lo)+' 天）" style="left:'+left+'%;width:'+width+'%;background:'+COLORS[r.cat]+'">'+(width>9?'<b>'+(r.hi-r.lo)+' 天</b>':'')+'</span>';
-      return '<div class="uni-row"><div class="uni-name"><span class="cat-tag" style="background:'+COLORS[r.cat]+'">'+r.cat+'</span>'+esc(r.label)
+      return '<div class="uni-row" data-row="'+esc(r.key||"")+'" data-lo="'+r.lo+'" data-hi="'+r.hi+'" data-cat="'+r.cat+'" data-label="'+esc(r.label)+'" style="cursor:pointer" title="點看細節"><div class="uni-name"><span class="cat-tag" style="background:'+COLORS[r.cat]+'">'+r.cat+'</span>'+esc(r.label)
        +'<small>'+esc(r.sub)+'｜Day '+r.lo+(r.lo===r.hi?"":" 至 "+r.hi)+'</small></div>'
        +'<div class="uni-track">'+bar+'</div></div>';
     }).join("")
+   +'<div id="uniDetail" class="card" style="margin-top:10px">點任一列看細節：例如這本書發生時焦點角色幾歲、這位角色活了多久、和焦點角色重疊幾年。</div>'
    +(rows.length>showN?'<p><button class="btn" id="uniMore2">顯示更多（已顯示 '+showN+' / '+rows.length+' 列）</button></p>':"")
    +'<p class="muted">只有這一條時間軸：顏色區分類別，長條是跨度（角色出生到死亡、書的故事時間、部族成員生卒範圍、地點與標籤的相關事件範圍），圓點是單一事件。在上方勾選區或搜尋勾選什麼，這裡就出現什麼。拖曳平移、滾輪縮放、雙擊回到全部範圍。</p></div>';
   const evs=EVENTS.filter(ev=>ev.day>=lo&&ev.day<=hi).sort((a,b)=>a.day-b.day).slice(0,60);
@@ -3198,6 +3199,20 @@ window.WarriorsAI={
     window._uniWindow=[Math.round(day-half),Math.round(day+half)];renderTimeline();});
   const more=document.getElementById("uniMore2");
   if(more)more.onclick=()=>{window._uniShow=(window._uniShow||300)+300;renderTimeline();};
+  const ageAt=(birth,day)=>{if(birth==null)return "出生未明";const d=day-birth;if(d<0)return "還沒出生（差 "+Math.abs(d)+" 天）";
+    const y=Math.floor(d/360),mo=Math.floor((d%360)/30);return y+" 歲 "+mo+" 個月亮（"+d+" 天）";};
+  document.querySelectorAll(".uni-row[data-row]").forEach(row=>row.addEventListener("click",e=>{
+   if(e.target.closest("button"))return;
+   const lo2=+row.dataset.lo,hi2=+row.dataset.hi,cat=row.dataset.cat,label=row.dataset.label;
+   const det=document.getElementById("uniDetail");if(!det)return;
+   let txt="<b>"+esc(label)+"</b>（"+cat+"）Day "+lo2+(lo2===hi2?"":" 至 Day "+hi2)+"，跨度 "+(hi2-lo2)+" 天（約 "+((hi2-lo2)/360).toFixed(1)+" 年）。";
+   txt+="<br>"+esc(c.name)+" 在開始時："+ageAt(c.birthDay,lo2)+"；結束時："+ageAt(c.birthDay,hi2)+"。";
+   const overlap=Math.max(0,Math.min(hi2,c.deathDay==null?NOW_DAY:c.deathDay)-Math.max(lo2,c.birthDay==null?lo2:c.birthDay));
+   txt+="<br>與"+esc(c.name)+"的一生重疊 "+overlap+" 天（約 "+(overlap/360).toFixed(1)+" 年）。";
+   if(cat==="書籍"){const alive=WARRIORS_DB.characters.filter(x=>(x.birthDay==null||x.birthDay<=hi2)&&(x.deathDay==null||x.deathDay>=lo2));
+    txt+="<br>這段故事期間在世的收錄角色共 "+alive.length+" 位。";}
+   det.innerHTML=txt;
+  }));
   const boxEl=document.querySelector("#timeline .compare-box");
   if(boxEl){
    boxEl.style.cursor="grab";boxEl.title="拖曳平移時間軸，滾輪縮放，雙擊回到全部範圍";
