@@ -2982,10 +2982,14 @@ window.WarriorsAI={
     const it=(window.universalItems||{})[k];if(!it||seen.has(k))return;seen.add(k);
     rows.push({cat:it.cat,label:it.label,sub:it.sub,lo:it.lo,hi:it.hi});
   });
+  const KEYMAP={character:"char:",book:"book:",location:"loc:",clan:"clan:",era:"era:",tag:"tag:",event:"event:"};
+  filters.forEach((f,key)=>{const uk=(KEYMAP[f.type]||"")+f.id;const it=(window.universalItems||{})[uk];
+    if(it&&!seen.has(uk)){seen.add(uk);rows.push({cat:it.cat,label:it.label,sub:it.sub,lo:it.lo,hi:it.hi});}});
   lifeChars.forEach(id=>{const x=CHARS[id];if(!x||seen.has("char:"+id))return;seen.add("char:"+id);
     rows.push({cat:"角色",label:x.name,sub:x.englishName+"｜"+ageText(x),lo:x.birthDay==null?NOW_DAY:x.birthDay,hi:x.deathDay==null?NOW_DAY:x.deathDay});});
   rows.sort((a,b)=>ORDER.indexOf(a.cat)-ORDER.indexOf(b.cat)||a.lo-b.lo);
-  const lo=Math.min(...rows.map(r=>r.lo)),hi=Math.max(...rows.map(r=>r.hi));
+  let lo=Math.min(...rows.map(r=>r.lo)),hi=Math.max(...rows.map(r=>r.hi));
+  if(window._uniWindow){lo=window._uniWindow[0];hi=window._uniWindow[1];}
   const rng=Math.max(1,hi-lo);
   const showN=Math.min(rows.length,window._uniShow||300);
   let ticks="";const step=rng>3600?720:rng>1800?360:rng>720?180:rng>360?90:30;
@@ -3010,7 +3014,7 @@ window.WarriorsAI={
        +'<div class="uni-track">'+bar+'</div></div>';
     }).join("")
    +(rows.length>showN?'<p><button class="btn" id="uniMore2">顯示更多（已顯示 '+showN+' / '+rows.length+' 列）</button></p>':"")
-   +'<p class="muted">只有這一條時間軸：顏色區分類別，長條是跨度（角色出生到死亡、書的故事時間、部族成員生卒範圍、地點與標籤的相關事件範圍），圓點是單一事件。在上方勾選區勾什麼，這裡就出現什麼。</p></div>';
+   +'<p class="muted">只有這一條時間軸：顏色區分類別，長條是跨度（角色出生到死亡、書的故事時間、部族成員生卒範圍、地點與標籤的相關事件範圍），圓點是單一事件。在上方勾選區或搜尋勾選什麼，這裡就出現什麼。拖曳平移、滾輪縮放、雙擊回到全部範圍。</p></div>';
   const evs=EVENTS.filter(ev=>ev.day>=lo&&ev.day<=hi).sort((a,b)=>a.day-b.day).slice(0,60);
   h+='<div class="simple-events"><h3>這段時間的事件（Day '+lo+' 至 Day '+hi+'，前 '+evs.length+' 筆）</h3>'
    +(evs.length?evs.map(ev=>'<button class="ev-item" data-open-event="'+ev.eventId+'"><span class="day">Day '+ev.day+'</span><span class="ev-main"><span class="ev-title">'+esc(ev.title)+'</span><br><span class="muted">出處：《'+esc(BOOKS[ev.bookId].title)+'》'+esc(ev.chapter)+'</span></span></button>').join("")
@@ -3019,7 +3023,21 @@ window.WarriorsAI={
   const tl=$("tlRange");if(tl)tl.textContent="目前顯示 Day "+lo+" 至 Day "+hi;
   const more=document.getElementById("uniMore2");
   if(more)more.onclick=()=>{window._uniShow=(window._uniShow||300)+300;renderTimeline();};
+  const boxEl=document.querySelector("#timeline .compare-box");
+  if(boxEl){
+   boxEl.style.cursor="grab";boxEl.title="拖曳平移時間軸，滾輪縮放，雙擊回到全部範圍";
+   let drag=null;
+   boxEl.addEventListener("pointerdown",e=>{if(e.target.closest("button"))return;drag={x:e.clientX,lo:lo,hi:hi,w:boxEl.clientWidth};boxEl.setPointerCapture(e.pointerId);boxEl.style.cursor="grabbing";});
+   boxEl.addEventListener("pointermove",e=>{if(!drag)return;const shift=(e.clientX-drag.x)/drag.w*(drag.hi-drag.lo);
+     window._uniWindow=[Math.round(drag.lo-shift),Math.round(drag.hi-shift)];renderTimeline();});
+   boxEl.addEventListener("pointerup",()=>{drag=null;});
+   boxEl.addEventListener("wheel",e=>{e.preventDefault();const f=e.deltaY>0?1.25:0.8;const mid=(lo+hi)/2,half=(hi-lo)/2*f;
+     window._uniWindow=[Math.round(mid-half),Math.round(mid+half)];renderTimeline();},{passive:false});
+   boxEl.addEventListener("dblclick",()=>{window._uniWindow=null;renderTimeline();});
+  }
  };
+ goToDay=function(day){switchTab("timeline");const cur=window._uniWindow||[centerDay-720,centerDay+720];
+   const half=Math.max(180,(cur[1]-cur[0])/2);window._uniWindow=[Math.round(day-half),Math.round(day+half)];renderTimeline();};
  renderTimeline();
 })();
 </script>
