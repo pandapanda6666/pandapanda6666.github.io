@@ -322,6 +322,28 @@ table.lifespan th{color:var(--muted);font-size:13px;white-space:nowrap}
 .tutorial-btns{display:flex;gap:10px;flex-wrap:wrap}
 .tutorial-btns .btn{min-height:48px;padding:10px 18px;font-size:16px}
 @media(max-width:640px){.ai-msg{max-width:100%}.dd-panel{width:calc(100vw - 32px)}.controls label{flex:1 1 100%}.dd-wrap{min-width:0;width:100%}}
+
+/* ===== 單一時間軸 + 自訂勾選框 ===== */
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:19px;height:19px;flex:none;margin:0;vertical-align:-4px;border:2px solid #4a6b57;border-radius:6px;background:#101a14;cursor:pointer;position:relative;transition:background .15s,border-color .15s,transform .1s}
+input[type=checkbox]:hover{border-color:var(--gold)}
+input[type=checkbox]:active{transform:scale(.9)}
+input[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=checkbox]:checked{background:var(--gold);border-color:var(--gold)}
+input[type=checkbox]:checked::after{content:"";position:absolute;left:5px;top:1px;width:5px;height:10px;border:solid #1a1405;border-width:0 3px 3px 0;transform:rotate(42deg)}
+#comparePicker,#arcCompareBox,#advancedToggle,#advancedControls{display:none!important}
+.uni-axis{position:relative;height:34px;margin:6px 0 2px;border-bottom:2px solid var(--line)}
+.uni-axis span{position:absolute;transform:translateX(-50%);font-size:12px;color:var(--muted);white-space:nowrap;text-align:center}
+.uni-axis span::after{content:"";display:block;width:1px;height:8px;background:var(--line);margin:2px auto 0}
+.uni-row{display:grid;grid-template-columns:190px 1fr;gap:10px;align-items:center;padding:3px 0}
+.uni-row .uni-name{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.uni-row .uni-name small{color:var(--muted);display:block;font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
+.uni-track{position:relative;height:20px;background:repeating-linear-gradient(90deg,transparent 0,transparent calc(10% - 1px),rgba(255,255,255,.06) calc(10% - 1px),rgba(255,255,255,.06) 10%);border-radius:6px}
+.uni-bar{position:absolute;top:3px;height:14px;border-radius:7px;min-width:6px}
+.uni-dot{position:absolute;top:4px;width:12px;height:12px;border-radius:50%;transform:translateX(-50%);border:2px solid #0d1511;cursor:pointer;padding:0}
+.uni-legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0;font-size:13px}
+.uni-legend i{display:inline-block;width:22px;height:10px;border-radius:5px;margin-right:6px;vertical-align:middle}
+.cat-tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;color:#0d1511;font-weight:700;margin-right:6px}
+@media(max-width:640px){.uni-row{grid-template-columns:110px 1fr}}
 </style>
 </head>
 <body>
@@ -2861,7 +2883,7 @@ window.WarriorsAI={
  });
  const byKey=Object.fromEntries(ITEMS.map(i=>[i.key,i]));
  const selected=new Set();
- window.universalSelected=selected;
+ window.universalSelected=selected;window.universalItems=byKey;
 
  const box=document.createElement("details");
  box.className="compare-picker"; box.open=true; box.id="universalBox";
@@ -2940,6 +2962,66 @@ window.WarriorsAI={
  renderList();
 })();
 
+</script>
+
+<script>
+/* ===== 單一時間軸：焦點角色、勾選的全部項目、事件，同一條軸用顏色區分 ===== */
+(function(){
+ const COLORS={"焦點":"#f5e6b8","角色":"#e8b64c","書籍":"#5aa9e6","事件":"#e65a5a","地點":"#6fce7e","部族":"#b48ce8","時代":"#4fd1c5","世代":"#f28bb4","部曲／外傳":"#f2994a","標籤":"#9aa7a0"};
+ const ORDER=["焦點","角色","書籍","部曲／外傳","事件","地點","部族","時代","世代","標籤"];
+ const ub=document.getElementById("universalBox");
+ if(ub){const s=ub.querySelector("summary");if(s)s.textContent="勾選比較（所有東西都能勾：角色、書籍、事件、地點、部族、時代、世代、部曲／外傳、標籤，勾了就出現在下方同一條時間軸）";}
+ window.advancedTimeline=false;
+ renderSimpleTimeline=function(){
+  const c=CHARS[simpleCharId()];
+  const sel=$("simpleCharSelect");if(sel&&sel.value!==c.characterId)sel.value=c.characterId;
+  const rows=[];
+  rows.push({cat:"焦點",label:c.name+" 的一生",sub:ageText(c),lo:c.birthDay==null?NOW_DAY:c.birthDay,hi:c.deathDay==null?NOW_DAY:c.deathDay});
+  const seen=new Set(["char:"+c.characterId]);
+  (window.universalSelected||new Set()).forEach(k=>{
+    const it=(window.universalItems||{})[k];if(!it||seen.has(k))return;seen.add(k);
+    rows.push({cat:it.cat,label:it.label,sub:it.sub,lo:it.lo,hi:it.hi});
+  });
+  lifeChars.forEach(id=>{const x=CHARS[id];if(!x||seen.has("char:"+id))return;seen.add("char:"+id);
+    rows.push({cat:"角色",label:x.name,sub:x.englishName+"｜"+ageText(x),lo:x.birthDay==null?NOW_DAY:x.birthDay,hi:x.deathDay==null?NOW_DAY:x.deathDay});});
+  rows.sort((a,b)=>ORDER.indexOf(a.cat)-ORDER.indexOf(b.cat)||a.lo-b.lo);
+  const lo=Math.min(...rows.map(r=>r.lo)),hi=Math.max(...rows.map(r=>r.hi));
+  const rng=Math.max(1,hi-lo);
+  const showN=Math.min(rows.length,window._uniShow||300);
+  let ticks="";const step=rng>3600?720:rng>1800?360:rng>720?180:rng>360?90:30;
+  for(let d=Math.ceil(lo/step)*step;d<=hi;d+=step){
+    const left=(d-lo)/rng*100;if(left<3||left>97)continue;
+    ticks+='<span style="left:'+left+'%">Day '+d+'</span>';
+  }
+  let h='<div class="simple-life"><div class="simple-name">'+esc(c.name)+' 的一生</div>'
+   +'<div class="simple-age">'+esc(ageText(c))+'</div><div class="simple-sub">'+esc(lifespanLine(c))+'</div>'
+   +'<div style="margin-top:10px">'+exportMenuHTML("char:"+c.characterId)+'</div>'
+   +'<div class="simple-ms">'+c.milestones.map(m=>'<button data-life="'+c.characterId+','+m.day+'" title="'+esc(m.note)+'">'+esc(m.label)+'・Day '+m.day+'</button>').join("")+'</div></div>';
+  h+='<div class="compare-box" style="margin-top:12px"><h3>時間軸（已勾選 '+(rows.length-1)+' 項＋焦點角色，Day '+lo+' 至 Day '+hi+'）</h3>'
+   +'<div class="uni-legend">'+ORDER.filter(k=>rows.some(r=>r.cat===k)).map(k=>'<span><i style="background:'+COLORS[k]+'"></i>'+k+'</span>').join("")+'</div>'
+   +'<div class="uni-axis">'+ticks+'</div>'
+   +rows.slice(0,showN).map(r=>{
+      const left=(r.lo-lo)/rng*100,width=Math.max(0.7,(r.hi-r.lo)/rng*100);
+      const bar=r.lo===r.hi
+        ?'<span class="uni-dot" title="'+esc(r.label)+' Day '+r.lo+'" style="left:'+left+'%;background:'+COLORS[r.cat]+'"></span>'
+        :'<span class="uni-bar" title="'+esc(r.label)+' Day '+r.lo+' 至 '+r.hi+'" style="left:'+left+'%;width:'+width+'%;background:'+COLORS[r.cat]+'"></span>';
+      return '<div class="uni-row"><div class="uni-name"><span class="cat-tag" style="background:'+COLORS[r.cat]+'">'+r.cat+'</span>'+esc(r.label)
+       +'<small>'+esc(r.sub)+'｜Day '+r.lo+(r.lo===r.hi?"":" 至 "+r.hi)+'</small></div>'
+       +'<div class="uni-track">'+bar+'</div></div>';
+    }).join("")
+   +(rows.length>showN?'<p><button class="btn" id="uniMore2">顯示更多（已顯示 '+showN+' / '+rows.length+' 列）</button></p>':"")
+   +'<p class="muted">只有這一條時間軸：顏色區分類別，長條是跨度（角色出生到死亡、書的故事時間、部族成員生卒範圍、地點與標籤的相關事件範圍），圓點是單一事件。在上方勾選區勾什麼，這裡就出現什麼。</p></div>';
+  const evs=EVENTS.filter(ev=>ev.day>=lo&&ev.day<=hi).sort((a,b)=>a.day-b.day).slice(0,60);
+  h+='<div class="simple-events"><h3>這段時間的事件（Day '+lo+' 至 Day '+hi+'，前 '+evs.length+' 筆）</h3>'
+   +(evs.length?evs.map(ev=>'<button class="ev-item" data-open-event="'+ev.eventId+'"><span class="day">Day '+ev.day+'</span><span class="ev-main"><span class="ev-title">'+esc(ev.title)+'</span><br><span class="muted">出處：《'+esc(BOOKS[ev.bookId].title)+'》'+esc(ev.chapter)+'</span></span></button>').join("")
+    :'<p class="muted">這段時間沒有收錄事件。</p>')+'</div>';
+  $("timeline").innerHTML=h;
+  const tl=$("tlRange");if(tl)tl.textContent="目前顯示 Day "+lo+" 至 Day "+hi;
+  const more=document.getElementById("uniMore2");
+  if(more)more.onclick=()=>{window._uniShow=(window._uniShow||300)+300;renderTimeline();};
+ };
+ renderTimeline();
+})();
 </script>
 </body>
 </html>
