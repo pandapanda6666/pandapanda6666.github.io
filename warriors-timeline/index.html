@@ -419,7 +419,7 @@ input[type=checkbox]:checked::after{content:"";position:absolute;left:5px;top:1p
   <div id="clanGroups"></div>
  </section>
  <section class="page" id="page-map">
-  <h2>3D 領地地圖</h2><p class="muted">這是示意地圖，目的是輕鬆看懂誰在哪裡：彩色圓圈是各族領地範圍，帳篷群是營地，標籤寫地點名稱。拖曳旋轉、滾輪縮放，點地標或下方地點按鈕看該地事件。位置為粉絲整理示意，不是官方地圖比例。</p>
+  <h2>3D 領地地圖</h2><p class="muted">這是示意地圖，目的是輕鬆看懂誰在哪裡：彩色圓圈是各族領地範圍，帳篷群是營地，標籤寫地點名稱。操作：滾輪縮放、按住滾輪拖曳旋轉、右鍵拖曳平移、左鍵點選地標；也可以點下方地點按鈕看該地事件。位置為粉絲整理示意，不是官方地圖比例。</p>
   <div class="era-btns" id="eraButtons"></div>
   <div class="controls" style="margin:8px 0">
    <button class="btn" id="mapResetView">俯瞰全圖</button>
@@ -914,11 +914,27 @@ async function initMap(){
  moon.position.set(-70,58,-80);scene.add(moon);
  camTarget=new THREE.Vector3(0,0,0);
  let drag=null;
- renderer.domElement.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,moved:false};});
+ /* 操作：滾輪縮放、按住滾輪（中鍵）拖曳旋轉、右鍵拖曳平移、左鍵點選地標；觸控單指旋轉 */
+ renderer.domElement.addEventListener("contextmenu",e=>e.preventDefault());
+ renderer.domElement.addEventListener("pointerdown",e=>{
+  const mode=e.pointerType==="touch"?"rotate":(e.button===1?"rotate":(e.button===2?"pan":"select"));
+  drag={x:e.clientX,y:e.clientY,moved:false,mode};
+  if(e.button===1)e.preventDefault();
+ });
  window.addEventListener("pointermove",e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
   if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;
-  camTheta-=dx*.006;camPhi=Math.min(1.35,Math.max(.35,camPhi-dy*.005));drag.x=e.clientX;drag.y=e.clientY;});
- window.addEventListener("pointerup",e=>{if(drag&&!drag.moved&&e.target===renderer.domElement)pickMarker(e);drag=null;});
+  if(drag.mode==="rotate"){camTheta-=dx*.006;camPhi=Math.min(1.35,Math.max(.35,camPhi-dy*.005));}
+  else if(drag.mode==="pan"&&camTarget){
+   const k=camDist/420;
+   const rx=Math.cos(camTheta),rz=-Math.sin(camTheta);
+   const fx=-Math.sin(camTheta),fz=-Math.cos(camTheta);
+   camTarget.x+=-rx*dx*k+fx*dy*k;
+   camTarget.z+=-rz*dx*k+fz*dy*k;
+   camTarget.x=Math.max(-70,Math.min(70,camTarget.x));
+   camTarget.z=Math.max(-70,Math.min(70,camTarget.z));
+  }
+  drag.x=e.clientX;drag.y=e.clientY;});
+ window.addEventListener("pointerup",e=>{if(drag&&drag.mode==="select"&&!drag.moved&&e.target===renderer.domElement)pickMarker(e);drag=null;});
  renderer.domElement.addEventListener("wheel",e=>{e.preventDefault();camDist=Math.min(160,Math.max(34,camDist+e.deltaY*.06));},{passive:false});
  window.addEventListener("resize",resizeMap);
  mapReady=true;resizeMap();buildEra(currentEra);animateMap();
