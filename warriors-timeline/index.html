@@ -743,9 +743,9 @@ function showChar(id){
   +'<tr><th>死亡地點</th><td>'+esc(c.deathPlace)+'</td></tr>'
   +'<tr><th>所屬族群變遷</th><td>'+c.clanHistory.map(h=>esc(h.clan)).join(" → ")+'</td></tr>'
   +'<tr><th>職位替換歷史</th><td>'+c.rankHistory.map(esc).join(" → ")+'</td></tr></table>'
-  +'<h3>命名歷史（不同版本的名字）</h3><table class="info"><tr><th>階段</th><th>台灣繁中名</th><th>英文原名</th></tr>'
-  +c.nameHistory.map(n=>'<tr><td>'+esc(n.stage)+'</td><td>'+esc(n.name)+'</td><td>'+esc(n.englishName)+'</td></tr>').join("")
-  +'<tr><td>簡體中文譯名</td><td colspan="2">'+esc(c.simplifiedName)+'</td></tr></table>'
+  +'<h3>命名歷史（不同版本的名字）</h3><table class="info"><tr><th>階段</th><th>台灣繁中名</th><th>英文原名</th><th>簡體中文名</th></tr>'
+  +c.nameHistory.map((n,i)=>'<tr><td>'+esc(n.stage)+'</td><td>'+esc(n.name)+'</td><td>'+esc(n.englishName)+'</td><td>'+(i===c.nameHistory.length-1?esc(c.simplifiedName):'<span class="muted">未逐段收錄</span>')+'</td></tr>').join("")
+  +'</table><p class="muted">簡體中文名目前只收錄正式名，放在簡體中文名欄的最後一列，不與台灣繁中名混欄。</p>'
   +'<h3>家人與師徒</h3><table class="info">'
   +'<tr><th>父母</th><td>'+famHTML(c.family.parents)+'</td></tr>'
   +'<tr><th>手足</th><td>'+famHTML(c.family.siblings)+'</td></tr>'
@@ -2510,6 +2510,188 @@ window.WarriorsAI={
     return String(last||partial);
   }
 };
+</script>
+<script>
+/* ===== 家族族譜、家人比較、時間快速導航（修選雲星顯示火星、死亡事件缺漏） ===== */
+(function(){
+ let focusId="crowfeather";
+ const _simpleCharId=simpleCharId;
+ simpleCharId=function(){ return (focusId&&CHARS[focusId])?focusId:_simpleCharId(); };
+ function fitRange(lo,hi){
+   const span=Math.max(120,(hi-lo)*1.25);
+   scale = span>1440?"year":span>360?"season":span>120?"moon":"day";
+   const sel=document.getElementById("lowerScale"); if(sel)sel.value=scale;
+   centerDay=Math.round((lo+hi)/2);
+ }
+ function fitChar(id){
+   const c=CHARS[id]; if(!c)return;
+   const b=c.birthDay==null?centerDay:c.birthDay;
+   const d=c.deathDay==null?NOW_DAY:c.deathDay;
+   fitRange(b,d);
+ }
+ const _onlyLife=onlyLife,_addLife=addLife;
+ onlyLife=function(id){ focusId=id; _onlyLife(id); fitChar(id); renderTimeline(); syncNav(); };
+ addLife=function(id){ focusId=id; _addLife(id); fitChar(id); renderTimeline(); syncNav(); };
+ const sel=document.getElementById("simpleCharSelect");
+ if(sel)sel.addEventListener("change",()=>{ focusId=sel.value; fitChar(sel.value); renderTimeline(); syncNav(); });
+
+ /* 家人收集：父母、手足、伴侶、子女，再往外一層（祖父母、孫輩、子女的伴侶） */
+ function familyIds(id){
+   const out=new Set([id]); const c=CHARS[id]; if(!c)return [...out];
+   const layer1=[...(c.family.parents||[]),...(c.family.siblings||[]),...(c.family.mates||[]),...(c.family.kits||[]),...(c.relatives||[])].filter(x=>CHARS[x]);
+   layer1.forEach(x=>out.add(x));
+   layer1.forEach(x=>{const f=CHARS[x].family;
+     [...(f.parents||[]),...(f.mates||[]),...(f.kits||[])].filter(y=>CHARS[y]).forEach(y=>out.add(y));});
+   return [...out];
+ }
+ window.compareFamily=function(id){
+   focusId=id;
+   lifeChars.clear(); familyIds(id).forEach(x=>lifeChars.add(x));
+   syncLifeBoxes();
+   const rows=[...lifeChars].map(x=>CHARS[x]);
+   fitRange(Math.min(...rows.map(x=>x.birthDay==null?NOW_DAY:x.birthDay)),
+            Math.max(...rows.map(x=>x.deathDay==null?NOW_DAY:x.deathDay)));
+   switchTab("timeline"); renderTimeline(); syncNav();
+   window.scrollTo({top:0,behavior:"smooth"});
+ };
+ window.comparePreset=function(ids){
+   focusId=ids[0];
+   lifeChars.clear(); ids.filter(x=>CHARS[x]).forEach(x=>lifeChars.add(x));
+   syncLifeBoxes();
+   const rows=[...lifeChars].map(x=>CHARS[x]);
+   fitRange(Math.min(...rows.map(x=>x.birthDay==null?NOW_DAY:x.birthDay)),
+            Math.max(...rows.map(x=>x.deathDay==null?NOW_DAY:x.deathDay)));
+   switchTab("timeline"); renderTimeline(); syncNav();
+   window.scrollTo({top:0,behavior:"smooth"});
+ };
+
+ /* 族譜樹 */
+ function nameBtn(x){
+   return CHARS[x]?'<button class="linkbtn" onclick="showChar(\''+x+'\')">'+esc(CHARS[x].name)+'</button><span class="muted">（'+esc(ageText(CHARS[x]))+'）</span>'
+     :esc(String(x).replace("未收錄：",""))+'<span class="muted">（未收錄）</span>';
+ }
+ function ancestors(id,depth,seen){
+   const c=CHARS[id]; if(!c||depth<0||seen.has(id))return "";
+   seen.add(id);
+   const ps=(c.family.parents||[]);
+   if(!ps.length)return "";
+   return '<ul class="fam-tree">'+ps.map(p=>'<li>'+nameBtn(p)+(CHARS[p]?ancestors(p,depth-1,seen):"")+'</li>').join("")+'</ul>';
+ }
+ function descendants(id,depth,seen){
+   const c=CHARS[id]; if(!c||depth<0||seen.has(id))return "";
+   seen.add(id);
+   const ks=(c.family.kits||[]);
+   if(!ks.length)return "";
+   return '<ul class="fam-tree">'+ks.map(k=>{
+     const mates=CHARS[k]?(CHARS[k].family.mates||[]).filter(m=>CHARS[m]):[];
+     return '<li>'+nameBtn(k)+(mates.length?' <span class="muted">伴侶：</span>'+mates.map(nameBtn).join("、"):"")
+       +(CHARS[k]?descendants(k,depth-1,seen):"")+'</li>';}).join("")+'</ul>';
+ }
+ function familyTreeHTML(id){
+   const c=CHARS[id];
+   return '<div class="card" id="familyTree" style="margin-top:14px"><h3 style="margin-top:0">'+esc(c.name)+' 的家族族譜</h3>'
+    +'<p><button class="btn primary" onclick="compareFamily(\''+id+'\')">我與所有家人的一生比較（'+familyIds(id).length+' 位）</button></p>'
+    +'<h4>祖先（父母往上）</h4>'+(ancestors(id,3,new Set())||'<p class="muted">原著未明或未收錄。</p>')
+    +'<h4>手足</h4><p>'+((c.family.siblings||[]).length?c.family.siblings.map(nameBtn).join("、"):'<span class="muted">原著未明或未收錄。</span>')+'</p>'
+    +'<h4>伴侶</h4><p>'+((c.family.mates||[]).length?c.family.mates.map(nameBtn).join("、"):'<span class="muted">無或未明。</span>')+'</p>'
+    +'<h4>後代（子女往下）</h4>'+(descendants(id,3,new Set())||'<p class="muted">無收錄子女或原著未明。</p>')
+    +'<p class="muted">族譜只含已收錄角色，未收錄親屬以名字標示；點名字開該角色詳情。</p></div>';
+ }
+ const _showChar2=showChar;
+ showChar=function(id){
+   _showChar2(id);
+   const c=CHARS[id]; if(!c)return;
+   focusId=id;
+   const detail=document.getElementById("charDetail");
+   const card=detail.querySelector(".card");
+   if(card&&!detail.querySelector("#familyTree")){
+     const div=document.createElement("div"); div.innerHTML=familyTreeHTML(id);
+     card.appendChild(div.firstChild);
+   }
+   /* 重要事件補出生與死亡（原本只列收錄事件，雲星死亡因此缺漏） */
+   if(card&&!detail.querySelector("#lifeEventsFix")){
+     const evs=EVENTS.filter(e=>e.characters.includes(id)).sort((a,b)=>a.day-b.day);
+     const rows=[];
+     if(c.birthDay!=null)rows.push({day:c.birthDay,title:c.name+" 出生",sub:"相對紀年估算"});
+     evs.forEach(e=>rows.push({day:e.day,title:e.title,sub:"《"+BOOKS[e.bookId].title+"》"+e.chapter,eventId:e.eventId}));
+     if(c.deathDay!=null)rows.push({day:c.deathDay,title:c.name+" 死亡",sub:"死因："+c.deathCause+"｜地點："+c.deathPlace});
+     else rows.push({day:NOW_DAY,title:c.name+" 至今在世",sub:NOW_LABEL});
+     rows.sort((a,b)=>a.day-b.day);
+     const div=document.createElement("div"); div.id="lifeEventsFix";
+     div.innerHTML='<h3>一生大事（出生到死亡，含死亡事件）</h3>'+rows.map(r=>
+       r.eventId?'<button class="ev-item" data-open-event="'+r.eventId+'"><span class="day">Day '+r.day+'</span><span class="ev-main"><span class="ev-title">'+esc(r.title)+'</span><br><span class="muted">'+esc(r.sub)+'</span></span></button>'
+       :'<div class="ev-item"><span class="day">Day '+r.day+'</span><span class="ev-main"><span class="ev-title">'+esc(r.title)+'</span><br><span class="muted">'+esc(r.sub)+'</span></span></div>').join("");
+     card.appendChild(div);
+   }
+ };
+
+ /* 簡潔時間軸事件清單也補出生／死亡 */
+ const _renderSimple=renderSimpleTimeline;
+ renderSimpleTimeline=function(){
+   _renderSimple();
+   const c=CHARS[simpleCharId()]; if(!c)return;
+   const box=document.querySelector("#timeline .simple-events"); if(!box)return;
+   const span=SPANS[scale],start=centerDay-span/2,end=centerDay+span/2;
+   const extra=[];
+   if(c.birthDay!=null&&c.birthDay>=start&&c.birthDay<=end)extra.push({day:c.birthDay,title:c.name+" 出生",sub:"相對紀年估算"});
+   if(c.deathDay!=null&&c.deathDay>=start&&c.deathDay<=end)extra.push({day:c.deathDay,title:c.name+" 死亡",sub:"死因："+c.deathCause});
+   extra.forEach(r=>{
+     const d=document.createElement("div"); d.className="ev-item";
+     d.innerHTML='<span class="day">Day '+r.day+'</span><span class="ev-main"><span class="ev-title">'+esc(r.title)+'</span><br><span class="muted">'+esc(r.sub)+'</span></span>';
+     const items=[...box.querySelectorAll(".ev-item")];
+     const after=items.find(it=>{const m=it.querySelector(".day");return m&&Number(m.textContent.replace("Day ",""))>r.day;});
+     if(after)box.insertBefore(d,after); else box.appendChild(d);
+     const none=box.querySelector("p.muted"); if(none)none.remove();
+   });
+ };
+
+ /* 快速導航：不用一直往左翻 */
+ const nav=document.createElement("div");
+ nav.className="controls"; nav.id="tlQuickNav";
+ nav.innerHTML='<label style="flex:1;min-width:220px">時間位置（拖一下就到，不用一直往左翻）'
+  +'<input id="tlSlider" type="range" min="-3900" max="6600" step="10" value="'+centerDay+'" style="width:100%"></label>'
+  +'<label>跳到 Day<input id="tlDayInput" type="number" min="-3900" max="6600" step="10" style="width:110px"></label>'
+  +'<button class="btn" id="tlDayGo">跳過去</button>'
+  +'<button class="btn" id="tlFitChar">看牠一生範圍</button>'
+  +'<button class="btn" id="tlFitChecked">看已勾選範圍</button>'
+  +'<button class="btn" id="tlFitAll">看全部時間</button>';
+ const tl=document.getElementById("timeline");
+ if(tl)tl.parentNode.insertBefore(nav,tl);
+ const presets=document.createElement("div");
+ presets.className="controls";
+ presets.innerHTML='<span class="muted">一鍵比較：</span>'
+  +'<button class="btn" onclick="comparePreset([\'firestar\',\'graystripe\',\'ravenpaw\'])">火星、灰紋、烏掌的一生與壽命比較</button>'
+  +'<button class="btn" onclick="compareFamily(\'cloudstar\')">雲星與所有家人的一生比較</button>'
+  +'<button class="btn" onclick="showChar(\'firestar\');setTimeout(()=>{const t=document.getElementById(\'familyTree\');if(t)t.scrollIntoView({behavior:\'smooth\'});},80)">火星的整個家族族譜</button>';
+ if(tl)tl.parentNode.insertBefore(presets,nav);
+ function syncNav(){
+   const s=document.getElementById("tlSlider"); if(s)s.value=centerDay;
+   const i=document.getElementById("tlDayInput"); if(i)i.value=Math.round(centerDay);
+ }
+ window.syncNav=syncNav;
+ const slider=document.getElementById("tlSlider");
+ if(slider)slider.addEventListener("input",()=>{ centerDay=Number(slider.value); renderTimeline();
+   const i=document.getElementById("tlDayInput"); if(i)i.value=centerDay; });
+ const go=document.getElementById("tlDayGo");
+ if(go)go.onclick=()=>{ const v=Number(document.getElementById("tlDayInput").value);
+   if(!isNaN(v)){ centerDay=v; renderTimeline(); syncNav(); } };
+ const fitC=document.getElementById("tlFitChar");
+ if(fitC)fitC.onclick=()=>{ fitChar(simpleCharId()); renderTimeline(); syncNav(); };
+ const fitK=document.getElementById("tlFitChecked");
+ if(fitK)fitK.onclick=()=>{ const rows=[...lifeChars].map(x=>CHARS[x]).filter(Boolean);
+   if(rows.length){ fitRange(Math.min(...rows.map(x=>x.birthDay==null?NOW_DAY:x.birthDay)),
+     Math.max(...rows.map(x=>x.deathDay==null?NOW_DAY:x.deathDay))); renderTimeline(); syncNav(); } };
+ const fitA=document.getElementById("tlFitAll");
+ if(fitA)fitA.onclick=()=>{ scale="year"; const s2=document.getElementById("lowerScale"); if(s2)s2.value="year";
+   centerDay=1350; renderTimeline(); syncNav(); };
+ const style=document.createElement("style");
+ style.textContent=".fam-tree{margin:4px 0 4px 18px;padding-left:14px;border-left:2px solid var(--line,#334)}"
+  +".fam-tree li{margin:5px 0;list-style:none;position:relative}"
+  +".fam-tree li::before{content:'';position:absolute;left:-14px;top:12px;width:10px;border-top:2px solid var(--line,#334)}";
+ document.head.appendChild(style);
+ syncNav();
+})();
+
 </script>
 </body>
 </html>
