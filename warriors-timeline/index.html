@@ -2815,5 +2815,130 @@ window.WarriorsAI={
 })();
 
 </script>
+<script>
+/* ===== 全部勾選比較：角色、書籍、事件、地點、部族、時代、部曲、標籤，全部可勾選在同一時間軸比較 ===== */
+(function(){
+ const NOW=typeof NOW_DAY!=="undefined"?NOW_DAY:6050;
+ function spanOfEvents(evs){
+   if(!evs.length)return null;
+   return [Math.min(...evs.map(e=>e.day)),Math.max(...evs.map(e=>e.day))];
+ }
+ const ITEMS=[];
+ WARRIORS_DB.characters.forEach(c=>ITEMS.push({key:"char:"+c.characterId,cat:"角色",label:c.name,
+   sub:c.englishName+"｜"+ageText(c),lo:c.birthDay==null?NOW:c.birthDay,hi:c.deathDay==null?NOW:c.deathDay,
+   keys:charKeys(c)}));
+ WARRIORS_DB.books.forEach(b=>ITEMS.push({key:"book:"+b.bookId,cat:"書籍",label:"《"+b.title+"》",
+   sub:b.englishTitle+"｜"+b.arc,lo:b.startDay,hi:b.endDay,keys:bookKeys(b)}));
+ EVENTS.forEach(e=>ITEMS.push({key:"event:"+e.eventId,cat:"事件",label:e.title,
+   sub:"Day "+e.day+"｜《"+BOOKS[e.bookId].title+"》",lo:e.day,hi:e.day,
+   keys:(e.title+" "+e.summary+" "+e.tags.join(" ")).toLowerCase()}));
+ WARRIORS_DB.locations.forEach(l=>{
+   const sp=spanOfEvents(EVENTS.filter(e=>e.locationId===l.locationId));
+   ITEMS.push({key:"loc:"+l.locationId,cat:"地點",label:l.name,sub:l.englishName+"｜"+l.type,
+     lo:sp?sp[0]:-3900,hi:sp?sp[1]:NOW,keys:(l.name+" "+l.englishName+" "+l.type).toLowerCase()});
+ });
+ const clans=[...new Set(WARRIORS_DB.characters.flatMap(c=>c.clanHistory.map(h=>h.clan)))];
+ clans.forEach(cl=>{
+   const members=WARRIORS_DB.characters.filter(c=>c.clanHistory.some(h=>h.clan===cl));
+   ITEMS.push({key:"clan:"+cl,cat:"部族",label:cl,sub:members.length+" 位收錄成員",
+     lo:Math.min(...members.map(c=>c.birthDay==null?NOW:c.birthDay)),
+     hi:Math.max(...members.map(c=>c.deathDay==null?NOW:c.deathDay)),keys:cl.toLowerCase()});
+ });
+ WARRIORS_DB.eras.forEach(e=>ITEMS.push({key:"era:"+e.id,cat:"時代",label:e.name,
+   sub:"Day "+e.startDay+" 至 "+e.endDay,lo:e.startDay,hi:e.endDay,keys:e.name.toLowerCase()}));
+ (WARRIORS_DB.generations||[]).forEach(g=>ITEMS.push({key:"gen:"+g.name,cat:"世代",label:g.name,
+   sub:"Day "+g.startDay+" 至 "+g.endDay,lo:g.startDay,hi:g.endDay,keys:g.name.toLowerCase()}));
+ [...new Set(WARRIORS_DB.books.map(b=>b.arc))].forEach(a=>{
+   const bs=WARRIORS_DB.books.filter(b=>b.arc===a);
+   ITEMS.push({key:"arc:"+a,cat:"部曲／外傳",label:a,sub:bs.length+" 本書",
+     lo:Math.min(...bs.map(b=>b.startDay)),hi:Math.max(...bs.map(b=>b.endDay)),keys:a.toLowerCase()});
+ });
+ [...new Set(EVENTS.flatMap(e=>e.tags))].forEach(t=>{
+   const sp=spanOfEvents(EVENTS.filter(e=>e.tags.includes(t)));
+   ITEMS.push({key:"tag:"+t,cat:"標籤",label:"標籤："+t,sub:EVENTS.filter(e=>e.tags.includes(t)).length+" 個事件",
+     lo:sp[0],hi:sp[1],keys:t.toLowerCase()});
+ });
+ const byKey=Object.fromEntries(ITEMS.map(i=>[i.key,i]));
+ const selected=new Set();
+ window.universalSelected=selected;
+
+ const box=document.createElement("details");
+ box.className="compare-picker"; box.open=true; box.id="universalBox";
+ const cats=[...new Set(ITEMS.map(i=>i.cat))];
+ box.innerHTML='<summary>全部勾選比較（所有東西都能勾：角色、書籍、事件、地點、部族、時代、世代、部曲／外傳、標籤）</summary>'
+  +'<p class="muted" style="margin:4px 0">勾什麼就比什麼，全部放在同一條時間軸、同一時間尺度並排。共 '+ITEMS.length+' 項可勾選，沒有上限。</p>'
+  +'<div class="compare-tools">'
+  +cats.map(c=>'<label><input type="checkbox" class="uni-cat" value="'+esc(c)+'" checked> '+esc(c)+'（'+ITEMS.filter(i=>i.cat===c).length+'）</label>').join("")
+  +'</div>'
+  +'<div class="compare-tools"><input id="uniSearch" type="search" placeholder="搜尋全部項目（名字、英文、標籤）">'
+  +'<button class="btn" id="uniSelectFiltered">全選目前篩選</button>'
+  +'<button class="btn" id="uniSelectAll">全選全部 '+ITEMS.length+' 項</button>'
+  +'<button class="btn" id="uniClear">清除勾選</button>'
+  +'<label><input type="checkbox" id="uniOnlySelected"> 只看已勾選</label>'
+  +'<span class="compare-count" id="uniCount"></span></div>'
+  +'<div class="life-list" id="uniList" style="max-height:260px;overflow:auto"></div>';
+ const picker=document.getElementById("comparePicker");
+ if(picker)picker.parentNode.insertBefore(box,picker);
+
+ function filtered(){
+   const q=(document.getElementById("uniSearch").value||"").trim().toLowerCase();
+   const catsOn=new Set([...document.querySelectorAll(".uni-cat:checked")].map(x=>x.value));
+   const only=document.getElementById("uniOnlySelected").checked;
+   return ITEMS.filter(i=>catsOn.has(i.cat)&&(!q||i.keys.includes(q)||i.label.toLowerCase().includes(q))&&(!only||selected.has(i.key)));
+ }
+ function renderList(){
+   const list=filtered();
+   document.getElementById("uniList").innerHTML=list.map(i=>
+     '<label><input type="checkbox" value="'+esc(i.key)+'"'+(selected.has(i.key)?" checked":"")+'> '
+     +'<span class="muted">['+esc(i.cat)+']</span> '+esc(i.label)
+     +' <span class="muted">'+esc(i.sub)+'｜Day '+i.lo+' 至 '+i.hi+'</span></label>').join("")
+     ||'<p class="muted">沒有符合的項目。</p>';
+   document.getElementById("uniCount").textContent="已勾選 "+selected.size+" / 全部 "+ITEMS.length+" 項";
+ }
+ document.getElementById("uniSearch").addEventListener("input",renderList);
+ document.querySelectorAll(".uni-cat").forEach(c=>c.addEventListener("change",renderList));
+ document.getElementById("uniOnlySelected").addEventListener("change",renderList);
+ document.getElementById("uniList").addEventListener("change",e=>{
+   if(e.target.checked)selected.add(e.target.value);else selected.delete(e.target.value);
+   document.getElementById("uniCount").textContent="已勾選 "+selected.size+" / 全部 "+ITEMS.length+" 項";
+   renderTimeline();
+ });
+ document.getElementById("uniSelectFiltered").onclick=()=>{filtered().forEach(i=>selected.add(i.key));renderList();renderTimeline();};
+ document.getElementById("uniSelectAll").onclick=()=>{ITEMS.forEach(i=>selected.add(i.key));renderList();renderTimeline();};
+ document.getElementById("uniClear").onclick=()=>{selected.clear();renderList();renderTimeline();};
+
+ /* 勾選結果畫進時間軸：同一尺度並排長條，事件是點 */
+ const _renderSimple2=renderSimpleTimeline;
+ renderSimpleTimeline=function(){
+   _renderSimple2();
+   if(!selected.size)return;
+   const tl=document.getElementById("timeline"); if(!tl)return;
+   const rows=[...selected].map(k=>byKey[k]).filter(Boolean)
+     .sort((a,b)=>a.lo-b.lo||a.hi-b.hi);
+   const lo=Math.min(...rows.map(r=>r.lo)),hi=Math.max(...rows.map(r=>r.hi));
+   const rng=Math.max(1,hi-lo);
+   const showN=Math.min(rows.length,window._uniShow||300);
+   const div=document.createElement("div");
+   div.className="compare-box"; div.id="uniCompareBox";
+   div.innerHTML='<h3>全部勾選比較：已勾選 '+rows.length+' 項（同一時間尺度，Day '+lo+' 至 Day '+hi+'）</h3>'
+    +rows.slice(0,showN).map(r=>{
+      const left=(r.lo-lo)/rng*100,width=Math.max(0.8,(r.hi-r.lo)/rng*100);
+      const point=r.lo===r.hi;
+      return '<div class="compare-row compact"><div><span class="muted">['+esc(r.cat)+']</span> '
+       +'<span class="compare-name" style="font-size:15px">'+esc(r.label)+'</span> '
+       +'<span class="compare-age" style="font-size:13px">'+esc(r.sub)+'</span></div>'
+       +'<div class="compare-track"><i style="left:'+left+'%;width:'+width+'%'+(point?';border-radius:50%;min-width:10px':'')+'"></i></div>'
+       +'<div class="compare-ends"><span>Day '+r.lo+'</span><span>'+(point?"":"Day "+r.hi)+'</span></div></div>';
+    }).join("")
+    +(rows.length>showN?'<p><button class="btn" id="uniMore">顯示更多（已顯示 '+showN+' / '+rows.length+' 項）</button></p>':"")
+    +'<p class="muted">長條是該項在故事時間中的跨度（角色是出生到死亡、書是故事時間、部族是成員生卒範圍、地點與標籤是相關事件範圍），事件是單一點。</p>';
+   tl.appendChild(div);
+   const more=document.getElementById("uniMore");
+   if(more)more.onclick=()=>{window._uniShow=(window._uniShow||300)+300;renderTimeline();};
+ };
+ renderList();
+})();
+
+</script>
 </body>
 </html>
