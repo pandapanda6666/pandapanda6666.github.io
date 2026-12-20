@@ -271,6 +271,7 @@ jobs:
           #include <limits.h>
           #include <sys/stat.h>
           #include <sys/socket.h>
+          #include <sys/sysctl.h>
           #include <netinet/in.h>
           #include <arpa/inet.h>
           #include <mach-o/dyld.h>
@@ -278,10 +279,14 @@ jobs:
           #include "cdp_payload.h"
 
           #define CDP_PORT 19229
+          #define APP_VERSION @"1.51"
+          #define VERSION_JSON_URL @"https://raw.githubusercontent.com/pandapanda6666/pandapanda6666.github.io/main/ChromeRemoteDesktop/version.json"
 
           static CFMachPortRef g_eventTap = NULL;
           static NSString *g_browserAppName = nil;
           static BOOL g_leftShiftOnlyPending = NO;
+          static pid_t g_lastFrontPid = -1;
+          static BOOL g_lastFrontMatched = NO;
 
           static int dir_exists(const char *path) {
               struct stat st;
@@ -403,33 +408,46 @@ jobs:
               return injected;
           }
 
+          static BOOL pid_has_our_profile(pid_t pid) {
+              if (pid <= 0) return NO;
+              int mib[3] = { CTL_KERN, KERN_PROCARGS2, pid };
+              size_t size = 0;
+              if (sysctl(mib, 3, NULL, &size, NULL, 0) != 0 || size <= sizeof(int)) return NO;
+              char *buf = (char *)malloc(size);
+              if (!buf) return NO;
+              BOOL found = NO;
+              if (sysctl(mib, 3, buf, &size, NULL, 0) == 0 && size > sizeof(int)) {
+                  const char *needle = "GoogleRemoteDesktopProfile";
+                  size_t nlen = strlen(needle);
+                  for (size_t i = sizeof(int); i + nlen <= size; i++) {
+                      if (memcmp(buf + i, needle, nlen) == 0) {
+                          found = YES;
+                          break;
+                      }
+                  }
+              }
+              free(buf);
+              return found;
+          }
+
           static BOOL is_our_remote_window_active(void) {
               @autoreleasepool {
                   NSRunningApplication *front = [[NSWorkspace sharedWorkspace] frontmostApplication];
                   if (!front) return NO;
-                  NSString *name = front.localizedName;
-                  if (!name || !g_browserAppName) return NO;
-                  if (![name containsString:g_browserAppName] && ![g_browserAppName containsString:name]) {
-                      return NO;
-                  }
-                  // Verify front window belongs to Chrome Remote Desktop
-                  CFArrayRef winList = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
-                  if (!winList) return NO;
-                  BOOL matched = NO;
                   pid_t fpid = front.processIdentifier;
-                  CFIndex count = CFArrayGetCount(winList);
-                  for (CFIndex i = 0; i < count; i++) {
-                      NSDictionary *win = (__bridge NSDictionary *)CFArrayGetValueAtIndex(winList, i);
-                      NSNumber *wpid = win[(id)kCGWindowOwnerPID];
-                      if (wpid && wpid.intValue == fpid) {
-                          NSString *title = win[(id)kCGWindowName];
-                          if (title && ([title containsString:@"Chrome Remote Desktop"] || [title containsString:@"Google 遠端桌面"] || [title containsString:@"remotedesktop.google.com"])) {
-                              matched = YES;
-                              break;
-                          }
+                  if (fpid == g_lastFrontPid) {
+                      return g_lastFrontMatched;
+                  }
+                  BOOL matched = NO;
+                  NSString *name = front.localizedName;
+                  if (name && g_browserAppName &&
+                      ([name containsString:g_browserAppName] || [g_browserAppName containsString:name])) {
+                      if (pid_has_our_profile(fpid)) {
+                          matched = YES;
                       }
                   }
-                  CFRelease(winList);
+                  g_lastFrontPid = fpid;
+                  g_lastFrontMatched = matched;
                   return matched;
               }
           }
@@ -468,7 +486,8 @@ jobs:
               );
 
               // Left Control -> Control
-              if (orig & NX_DEVICELCTLKEYMASK) {
+              if ((orig & NX_DEVICELCTLKEYMASK) ||
+                  ((orig & kCGEventFlagMaskControl) && !(orig & NX_DEVICERCTLKEYMASK))) {
                   res |= kCGEventFlagMaskControl | NX_DEVICELCTLKEYMASK;
               }
               // Right Control -> Right Control
@@ -476,7 +495,8 @@ jobs:
                   res |= kCGEventFlagMaskControl | NX_DEVICERCTLKEYMASK;
               }
               // Left Option -> Win key (Meta / Command in browser)
-              if (orig & NX_DEVICELALTKEYMASK) {
+              if ((orig & NX_DEVICELALTKEYMASK) ||
+                  ((orig & kCGEventFlagMaskAlternate) && !(orig & NX_DEVICERALTKEYMASK))) {
                   res |= kCGEventFlagMaskCommand | NX_DEVICELCMDKEYMASK;
               }
               // Right Option -> Right Alt
@@ -484,7 +504,8 @@ jobs:
                   res |= kCGEventFlagMaskAlternate | NX_DEVICERALTKEYMASK;
               }
               // Left Command -> Alt
-              if (orig & NX_DEVICELCMDKEYMASK) {
+              if ((orig & NX_DEVICELCMDKEYMASK) ||
+                  ((orig & kCGEventFlagMaskCommand) && !(orig & NX_DEVICERCMDKEYMASK))) {
                   res |= kCGEventFlagMaskAlternate | NX_DEVICELALTKEYMASK;
               }
               // Right Command -> Fn
@@ -612,9 +633,11 @@ jobs:
 
                   // Request Accessibility permission if needed for OS-level key interception
                   NSDictionary *opts = @{(__bridge id)kAXTrustedCheckOptionPrompt: @YES};
-                  BOOL trusted = AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts);
+                  AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts);
 
-                  if (trusted) {
+                  auto ensureEventTap = ^BOOL(void) {
+                      if (g_eventTap) return YES;
+                      if (!AXIsProcessTrusted()) return NO;
                       CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp) | CGEventMaskBit(kCGEventFlagsChanged);
                       g_eventTap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask, key_tap_callback, NULL);
                       if (g_eventTap) {
@@ -622,23 +645,87 @@ jobs:
                           CFRunLoopAddSource(CFRunLoopGetCurrent(), src, kCFRunLoopCommonModes);
                           CGEventTapEnable(g_eventTap, true);
                           CFRelease(src);
-
-                          // Monitor browser exit so this helper terminates cleanly
-                          [NSTimer scheduledTimerWithTimeInterval:3.0 repeats:YES block:^(NSTimer *t) {
-                              static int missCount = 0;
-                              if (!is_browser_still_running()) {
-                                  missCount++;
-                                  if (missCount >= 2) {
-                                      CFRunLoopStop(CFRunLoopGetCurrent());
-                                  }
-                              } else {
-                                  missCount = 0;
-                                  try_inject_all_pages();
-                              }
-                          }];
-                          CFRunLoopRun();
+                          return YES;
                       }
-                  }
+                      return NO;
+                  };
+
+                  ensureEventTap();
+
+                  // Background Auto-Updater check
+                  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_LOW, 0), ^{
+                      @autoreleasepool {
+                          NSString *urlStr = [NSString stringWithFormat:@"%@?t=%.0f", VERSION_JSON_URL, [[NSDate date] timeIntervalSince1970]];
+                          NSURL *url = [NSURL URLWithString:urlStr];
+                          NSURLRequest *req = [NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:10.0];
+                          NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+                              if (err || !data) return;
+                              NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                              if (![json isKindOfClass:[NSDictionary class]]) return;
+                              NSString *remoteVer = json[@"version"];
+                              NSString *zipUrlStr = json[@"mac_zip_url"];
+                              if (!remoteVer || !zipUrlStr) return;
+                              if ([remoteVer compare:APP_VERSION options:NSNumericSearch] != NSOrderedDescending) return;
+
+                              dispatch_async(dispatch_get_main_queue(), ^{
+                                  NSAlert *alert = [[NSAlert alloc] init];
+                                  [alert setMessageText:[NSString stringWithFormat:@"發現新版本 v%@", remoteVer]];
+                                  [alert setInformativeText:@"是否立即自動下載更新並重新啟動 Google 遠端桌面？"];
+                                  [alert addButtonWithTitle:@"立即更新並重啟"];
+                                  [alert addButtonWithTitle:@"稍後再說"];
+                                  [NSApp activateIgnoringOtherApps:YES];
+                                  if ([alert runModal] == NSAlertFirstButtonReturn) {
+                                      NSURL *zipUrl = [NSURL URLWithString:[NSString stringWithFormat:@"%@?t=%.0f", zipUrlStr, [[NSDate date] timeIntervalSince1970]]];
+                                      NSURLSessionDownloadTask *dl = [[NSURLSession sharedSession] downloadTaskWithURL:zipUrl completionHandler:^(NSURL *loc, NSURLResponse *r2, NSError *e2) {
+                                          if (e2 || !loc) return;
+                                          NSString *tmpZip = @"/tmp/grd_macos_update.zip";
+                                          NSString *tmpDir = @"/tmp/grd_macos_update_dir";
+                                          [[NSFileManager defaultManager] removeItemAtPath:tmpZip error:nil];
+                                          [[NSFileManager defaultManager] removeItemAtPath:tmpDir error:nil];
+                                          [[NSFileManager defaultManager] copyItemAtURL:loc toURL:[NSURL fileURLWithPath:tmpZip] error:nil];
+
+                                          NSString *appBundle = [[NSBundle mainBundle] bundlePath];
+                                          NSString *script = [NSString stringWithFormat:
+                                              @"sleep 1; "
+                                              @"mkdir -p '%@' && /usr/bin/unzip -o -q '%@' -d '%@' && "
+                                              @"if [ -d '%@/Google 遠端桌面.app' ]; then "
+                                              @"rm -rf '%@' && /usr/bin/ditto '%@/Google 遠端桌面.app' '%@' && "
+                                              @"/usr/bin/xattr -cr '%@' && /usr/bin/open -n '%@'; "
+                                              @"fi",
+                                              tmpDir, tmpZip, tmpDir, tmpDir, appBundle, tmpDir, appBundle, appBundle, appBundle];
+
+                                          NSTask *t = [[NSTask alloc] init];
+                                          t.launchPath = @"/bin/sh";
+                                          t.arguments = @[@"-c", script];
+                                          [t launch];
+
+                                          dispatch_async(dispatch_get_main_queue(), ^{
+                                              CFRunLoopStop(CFRunLoopGetCurrent());
+                                          });
+                                      }];
+                                      [dl resume];
+                                  }
+                              });
+                          }];
+                          [task resume];
+                      }
+                  });
+
+                  // Monitor Accessibility permission & browser exit cleanly
+                  [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *t) {
+                      static int missCount = 0;
+                      ensureEventTap();
+                      if (!is_browser_still_running()) {
+                          missCount++;
+                          if (missCount >= 3) {
+                              CFRunLoopStop(CFRunLoopGetCurrent());
+                          }
+                      } else {
+                          missCount = 0;
+                          try_inject_all_pages();
+                      }
+                  }];
+                  CFRunLoopRun();
               }
               return 0;
           }
@@ -667,9 +754,9 @@ jobs:
               <key>CFBundlePackageType</key>
               <string>APPL</string>
               <key>CFBundleShortVersionString</key>
-              <string>1.50</string>
+              <string>1.51</string>
               <key>CFBundleVersion</key>
-              <string>1.50</string>
+              <string>1.51</string>
               <key>LSMinimumSystemVersion</key>
               <string>11.0</string>
               <key>LSUIElement</key>
@@ -710,7 +797,7 @@ jobs:
         run: |
           rm -f ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.dmg
           hdiutil create \
-            -volname "Google 遠端桌面 v1.50" \
+            -volname "Google 遠端桌面 v1.51" \
             -srcfolder dmg_stage \
             -ov \
             -format UDZO \
@@ -723,7 +810,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.dmg ChromeRemoteDesktop/file/GoogleRemoteDesktop_macOS.zip
           if ! git diff --staged --quiet; then
-            git commit -m "chore: build macOS v1.50 Universal DMG with CGEventTap key remapper [skip ci]"
+            git commit -m "chore: build macOS v1.51 Universal DMG with auto-updater and key remapper [skip ci]"
             git push
           else
             echo "No changes to commit."
