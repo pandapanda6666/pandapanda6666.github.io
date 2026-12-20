@@ -88,7 +88,7 @@
         let serverUrl = urlParams.get('server') || localStorage.getItem('sso_server');
         if (!serverUrl) {
             try {
-                const res = await fetch('server_url.txt');
+                const res = await fetch('/server_url.txt');
                 const text = await res.text();
                 serverUrl = atob(text.trim().split('').reverse().join(''));
                 if (serverUrl) localStorage.setItem('sso_server', serverUrl);
