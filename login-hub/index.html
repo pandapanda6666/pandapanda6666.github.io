@@ -2190,18 +2190,22 @@
 
         const urlParams = new URLSearchParams(window.location.search);
 
+        const targetAction = urlParams.get('action') || '';
+        const isEditProfileAction = targetAction === 'settings' || targetAction === 'editProfile';
         const rawRedirect = urlParams.get('from') || urlParams.get('redirect') || urlParams.get('returnUrl') || "";
         if (rawRedirect) {
             try { sessionStorage.setItem('login_hub_redirect_url', rawRedirect); } catch(e) {}
+        } else if (isEditProfileAction) {
+            try { sessionStorage.removeItem('login_hub_redirect_url'); } catch(e) {}
         }
 
         const safeReferrer = (document.referrer && !document.referrer.includes('/login-hub') && !document.referrer.includes('accounts.google.com')) ? document.referrer : "";
         let storedRedirect = "";
-        try { storedRedirect = sessionStorage.getItem('login_hub_redirect_url') || ""; } catch(e) {}
+        if (!isEditProfileAction) { try { storedRedirect = sessionStorage.getItem('login_hub_redirect_url') || ""; } catch(e) {} }
 
         const redirectUrl = rawRedirect || storedRedirect || safeReferrer;
 
-        const requireLogin = urlParams.get('require') === '1' || urlParams.get('require') === 'true' || !!redirectUrl;
+        const requireLogin = urlParams.get('require') === '1' || urlParams.get('require') === 'true' || isEditProfileAction || !!redirectUrl;
 
 
 
@@ -2387,14 +2391,10 @@
                     
 
                     const targetAct = urlParams.get('action');
-                    if (requireLogin && redirectUrl && !targetAct) {
-
-                        setTimeout(returnToApp, 1000);
-
-                    } else if (targetAct === 'settings' || targetAct === 'editProfile') {
-
+                    if (targetAct === 'settings' || targetAct === 'editProfile') {
                         toggleView('editProfile');
-
+                    } else if (requireLogin && redirectUrl && !targetAct) {
+                        setTimeout(returnToApp, 1000);
                     } else {
 
                         toggleView('profile');
