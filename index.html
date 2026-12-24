@@ -6132,6 +6132,43 @@ async function loadSecureImage(imgEl, url) {
     imgEl.src = url;
 }
 
+
+// 節日與常用橫幅文字對照：AI 翻譯失敗時用字典，不要直接丟英文
+window.BANNER_TEXT_FALLBACK = {
+    'christmas': {'zh-TW':'聖誕節','zh-HK':'聖誕節','zh-CN':'圣诞节','ja':'クリスマス','en':'Christmas'},
+    'xmas': {'zh-TW':'聖誕節','zh-HK':'聖誕節','zh-CN':'圣诞节','ja':'クリスマス','en':'Christmas'},
+    'merry christmas': {'zh-TW':'聖誕節快樂','zh-HK':'聖誕節快樂','zh-CN':'圣诞节快乐','ja':'メリークリスマス','en':'Merry Christmas'},
+    'official announcement': {'zh-TW':'官方公告','zh-HK':'官方公告','zh-CN':'官方公告','ja':'公式発表','en':'Official Announcement'},
+    'official announcements': {'zh-TW':'官方公告','zh-HK':'官方公告','zh-CN':'官方公告','ja':'公式発表','en':'Official Announcement'},
+    'new year': {'zh-TW':'新年','zh-HK':'新年','zh-CN':'新年','ja':'新年','en':'New Year'},
+    'happy new year': {'zh-TW':'新年快樂','zh-HK':'新年快樂','zh-CN':'新年快乐','ja':'あけましておめでとう','en':'Happy New Year'},
+    'lunar new year': {'zh-TW':'農曆春節','zh-HK':'農曆春節','zh-CN':'农历春节','ja':'旧正月','en':'Lunar New Year'},
+    'chinese new year': {'zh-TW':'農曆春節','zh-HK':'農曆春節','zh-CN':'农历春节','ja':'旧正月','en':'Chinese New Year'},
+    'valentine\'s day': {'zh-TW':'情人節','zh-HK':'情人節','zh-CN':'情人节','ja':'バレンタインデー','en':"Valentine's Day"},
+    'halloween': {'zh-TW':'萬聖節','zh-HK':'萬聖節','zh-CN':'万圣节','ja':'ハロウィン','en':'Halloween'},
+    'thanksgiving': {'zh-TW':'感恩節','zh-HK':'感恩節','zh-CN':'感恩节','ja':'感謝祭','en':'Thanksgiving'},
+    'mother\'s day': {'zh-TW':'母親節','zh-HK':'母親節','zh-CN':'母亲节','ja':'母の日','en':"Mother's Day"},
+    'father\'s day': {'zh-TW':'父親節','zh-HK':'父親節','zh-CN':'父亲节','ja':'父の日','en':"Father's Day"},
+    'mid-autumn festival': {'zh-TW':'中秋節','zh-HK':'中秋節','zh-CN':'中秋节','ja':'中秋節','en':'Mid-Autumn Festival'},
+    'dragon boat festival': {'zh-TW':'端午節','zh-HK':'端午節','zh-CN':'端午节','ja':'端午の節句','en':'Dragon Boat Festival'},
+    '聖誕節': {'zh-TW':'聖誕節','zh-HK':'聖誕節','zh-CN':'圣诞节','ja':'クリスマス','en':'Christmas'},
+    '聖誕節快樂': {'zh-TW':'聖誕節快樂','zh-HK':'聖誕節快樂','zh-CN':'圣诞节快乐','ja':'メリークリスマス','en':'Merry Christmas'},
+    '官方公告': {'zh-TW':'官方公告','zh-HK':'官方公告','zh-CN':'官方公告','ja':'公式発表','en':'Official Announcement'},
+    '農曆春節': {'zh-TW':'農曆春節','zh-HK':'農曆春節','zh-CN':'农历春节','ja':'旧正月','en':'Lunar New Year'},
+    '新年快樂': {'zh-TW':'新年快樂','zh-HK':'新年快樂','zh-CN':'新年快乐','ja':'あけましておめでとう','en':'Happy New Year'},
+    '情人節': {'zh-TW':'情人節','zh-HK':'情人節','zh-CN':'情人节','ja':'バレンタインデー','en':"Valentine's Day"},
+    '萬聖節': {'zh-TW':'萬聖節','zh-HK':'萬聖節','zh-CN':'万圣节','ja':'ハロウィン','en':'Halloween'},
+    '中秋節': {'zh-TW':'中秋節','zh-HK':'中秋節','zh-CN':'中秋节','ja':'中秋節','en':'Mid-Autumn Festival'},
+    '端午節': {'zh-TW':'端午節','zh-HK':'端午節','zh-CN':'端午节','ja':'端午の節句','en':'Dragon Boat Festival'}
+};
+window.localizeBannerText = function(text, lang) {
+    const t = String(text || '').trim();
+    if (!t) return t;
+    const hit = window.BANNER_TEXT_FALLBACK[t.toLowerCase()] || window.BANNER_TEXT_FALLBACK[t];
+    if (hit && hit[lang]) return hit[lang];
+    return t;
+};
+
 function renderHeroData(initial = false) {
     const section = document.getElementById('hero-section');
     const outerControls = document.getElementById('hero-outer-controls');
@@ -6161,7 +6198,7 @@ function renderHeroData(initial = false) {
 
     slides.innerHTML = activeBanners.map((b, i) => {
         const srcLang = b.sourceLang || 'zh-TW';
-        const titleText = (b.titles && b.titles[curLang]) ? b.titles[curLang] : ((b.titles && b.titles[srcLang]) ? b.titles[srcLang] : (b.title || ''));
+        const titleText = window.localizeBannerText((b.titles && b.titles[curLang]) ? b.titles[curLang] : ((b.titles && b.titles[srcLang]) ? b.titles[srcLang] : (b.title || '')), curLang);
         const safeLink = b.linkUrl ? b.linkUrl.replace(/'/g, "\\'") : '';
         const safeTitle = (typeof window.escapeHtml === 'function') ? window.escapeHtml(titleText) : (titleText || '');
 
@@ -6939,13 +6976,19 @@ window.translateBannerTitlesOnly = async function(btn, silent = false) {
                     to: tLang
                 })
             });
+            let translated = '';
             if (res.ok) {
                 const data = await res.json();
-                if (data.success && data.translatedText) {
-                    const targetInput = row.querySelector(`.b-title-${tLang}`);
-                    if (targetInput) targetInput.value = data.translatedText;
-                }
+                if (data.success && data.translatedText) translated = data.translatedText;
             }
+            // AI 翻譯失敗或回傳原文英文時，用字典對照，不要直接丟英文
+            if (!translated || translated.trim().toLowerCase() === srcTitle.trim().toLowerCase()) {
+                translated = window.localizeBannerText(srcTitle, tLang);
+            } else {
+                translated = window.localizeBannerText(translated, tLang);
+            }
+            const targetInput = row.querySelector(`.b-title-${tLang}`);
+            if (targetInput && translated) targetInput.value = translated;
         }
         if (row.querySelector('.b-title')) row.querySelector('.b-title').value = row.querySelector('.b-title-zh-TW')?.value || srcTitle;
         if (!silent) alert(`已成功根據 [${srcLang}] 原文，自動翻譯為其他 4 種語言標題！`);
@@ -6962,7 +7005,6 @@ window.translateBannerTitlesOnly = async function(btn, silent = false) {
 window.translateBannerImagesOnly = async function(btn, silent = false) {
     const row = btn.closest('.hero-admin-row');
     if (!row) return false;
-
     const srcLang = row.querySelector('.b-source-lang')?.value || 'zh-TW';
     let masterImg = row.querySelector(`.b-img-${srcLang}`)?.value || row.querySelector('.b-img')?.value || '';
     if (!masterImg) {
@@ -6972,50 +7014,47 @@ window.translateBannerImagesOnly = async function(btn, silent = false) {
     if (masterImg && !masterImg.startsWith('data:') && !masterImg.startsWith('http')) {
         masterImg = getFullImageUrl(masterImg);
     }
-
     if (!masterImg) {
         if (!silent) alert(`請先為所選原文語言 [${srcLang}] 上傳或設定底圖母版！`);
         return false;
     }
-
-    const layoutMode = row.querySelector('.b-canvas-layout')?.value || 'left';
+    if (masterImg.startsWith('data:')) {
+        if (!silent) alert('原圖尚未儲存，圖片編輯需要原圖網址。請先儲存橫幅再翻譯圖片，原圖會保留不動。');
+        return false;
+    }
+    const langNames = { 'zh-TW':'Traditional Chinese', 'zh-HK':'Traditional Chinese (Hong Kong)', 'zh-CN':'Simplified Chinese', 'ja':'Japanese', 'en':'English' };
     const originalText = btn.innerHTML;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 繪製圖片中...';
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 圖片編輯生成中...';
     btn.disabled = true;
-
     try {
         const targetLangs = ['zh-TW', 'zh-HK', 'zh-CN', 'ja', 'en'].filter(l => l !== srcLang);
-        const subBadges = {
-            'zh-TW': '官方最新公告',
-            'zh-HK': '官方最新資訊',
-            'zh-CN': '官方最新通知',
-            'ja': '公式最新ニュース',
-            'en': 'Official Announcement'
-        };
-
         for (const tLang of targetLangs) {
             const titleInput = row.querySelector(`.b-title-${tLang}`);
             let tTitle = titleInput ? titleInput.value.trim() : '';
-            if (!tTitle) {
-                const srcInput = row.querySelector(`.b-title-${srcLang}`);
-                tTitle = srcInput ? srcInput.value.trim() : '';
-            }
-
-            const localizedImg = await generateLocalizedBannerDataUrl(masterImg, tTitle, subBadges[tLang] || '官方消息', layoutMode);
+            if (!tTitle) tTitle = window.localizeBannerText(row.querySelector(`.b-title-${srcLang}`)?.value || '', tLang);
+            // 圖片編輯生成：把圖上文字改成目標語言融進圖裡，原圖保留不動，
+            // 翻譯版另外產生存進該語言欄位。不做文字卡片覆蓋合成。
+            const prompt = `Edit this banner image: keep the exact same scene, composition, characters, colors and border. Only change the text painted in the artwork into ${langNames[tLang]}${tTitle ? `, main title text exactly: ${tTitle}` : ''}. The translated text must be integrated into the artwork in the same style and position as the original text. No overlay card, no panel, no added caption box, no extra text.`;
+            const editUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?model=kontext&image=${encodeURIComponent(masterImg)}&width=1200&height=400&seed=${Math.floor(Math.random()*1000000)}`;
+            const res = await fetch(editUrl);
+            if (!res.ok) throw new Error(`圖片編輯生成失敗 (${tLang}) HTTP ${res.status}`);
+            const blob = await res.blob();
+            if (!blob.type.startsWith('image/')) throw new Error(`圖片編輯生成失敗 (${tLang})：回傳不是圖片`);
+            const dataUrl = await new Promise((resolve, reject) => {
+                const r = new FileReader();
+                r.onload = () => resolve(r.result);
+                r.onerror = reject;
+                r.readAsDataURL(blob);
+            });
             const targetHidden = row.querySelector(`.b-img-${tLang}`);
-            if (targetHidden) targetHidden.value = localizedImg;
+            if (targetHidden) targetHidden.value = dataUrl;
             const targetPrev = row.querySelector(`.b-img-preview-${tLang}`);
-            if (targetPrev) targetPrev.src = localizedImg;
+            if (targetPrev) targetPrev.src = dataUrl;
         }
-
-        if (!row.querySelector(`.b-img-${srcLang}`)?.value && masterImg) {
-            row.querySelector(`.b-img-${srcLang}`).value = masterImg;
-        }
-
-        if (!silent) alert(`已成功根據 [${srcLang}] 原圖母版，智慧遮蔽替換文字生成其餘 4 國語言橫幅圖！\n原文底圖 100% 完整保留！`);
+        if (!silent) alert('已用圖片編輯生成其他語言版本：圖上文字已改成對應語言融進圖裡，原圖保留不動。請按儲存套用。');
         return true;
     } catch(e) {
-        if (!silent) alert('橫幅圖片生成出錯：' + e.message);
+        if (!silent) alert('圖片翻譯生成出錯：' + e.message);
         return false;
     } finally {
         btn.innerHTML = originalText;
@@ -7502,7 +7541,7 @@ function renderBannerAdminList() {
                     </div>
                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                         <button type="button" class="quick-time-btn" onclick="translateBannerTitlesOnly(this)" style="background:#2563eb; color:white; font-size:11px; font-weight:bold;" title="只改標題文字：以原文語言標題翻譯產生其他語言標題"><i class="fas fa-font"></i> 翻譯標題文字</button>
-                        <button type="button" class="quick-time-btn" onclick="translateBannerImagesOnly(this)" style="background:#0d9488; color:white; font-size:11px; font-weight:bold;" title="只改圖片中的文字：以原文語言圖片為底圖母版，智慧替換文字生成其他語言圖片"><i class="fas fa-image"></i> 翻譯替換圖片文字</button>
+                        <button type="button" class="quick-time-btn" onclick="translateBannerImagesOnly(this)" style="background:#0d9488; color:white; font-size:11px; font-weight:bold;" title="圖片編輯翻譯：原圖保留不動，另外生成圖上文字改成對應語言的版本，不做文字覆蓋"><i class="fas fa-image"></i> 翻譯替換圖片文字</button>
                         <button type="button" class="quick-time-btn" onclick="translateBannerBoth(this)" style="background:#15803d; color:white; font-size:11px; font-weight:bold;" title="同時翻譯標題與圖片"><i class="fas fa-bolt"></i> 同時翻譯標題與圖片</button>
                     </div>
                 </div>
