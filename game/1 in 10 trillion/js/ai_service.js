@@ -42,13 +42,7 @@ window.AiService = {
       } catch (e) {}
     }
 
-    try {
-      const pingRes = await fetch("http://127.0.0.1:48921/api/ping", { timeout: 1000 });
-      if (pingRes.ok) {
-        this.serverUrl = "http://127.0.0.1:48921";
-        return this.serverUrl;
-      }
-    } catch (e) {}
+    // 不對訪客瀏覽器探測本機位址，避免慢與主控台錯誤
 
     return null;
   },
@@ -252,7 +246,7 @@ ${expGuide}
 
     try {
       const messages = [
-        { role: "system", content: "你是一位頂級小說家與自然生態文學大師。請一律使用繁體中文，且只輸出合法 JSON 物件。" },
+        { role: "system", content: "你寫動物小說。用平常講話的中文，句子有長有短，寫具體動作和看到聽到的東西，不要堆形容詞，不要每段都下人生大道理，不要用「彷彿」「宛如」「不禁」這類套話開頭。只輸出合法 JSON 物件。" },
         { role: "user", content: prompt }
       ];
       const raw = await this.callLlm(messages, true);
@@ -341,7 +335,7 @@ ${expGuide}
 
     try {
       const messages = [
-        { role: "system", content: "你是一位頂級小說家與自然生態文學大師。請一律使用繁體中文，且只輸出合法 JSON 物件。" },
+        { role: "system", content: "你寫動物小說。用平常講話的中文，句子有長有短，寫具體動作和看到聽到的東西，不要堆形容詞，不要每段都下人生大道理，不要用「彷彿」「宛如」「不禁」這類套話開頭。只輸出合法 JSON 物件。" },
         { role: "user", content: prompt }
       ];
       const raw = await this.callLlm(messages, true);
@@ -360,7 +354,7 @@ ${expGuide}
         };
       }
     } catch (e) {
-      console.warn("即時章節生成異常，啟用動態備援：", e);
+      console.warn("遠端 AI 沒回應，改用本機備援寫這一章：", e); try{window.dispatchEvent(new CustomEvent("ai-fallback",{detail:{message:"遠端 AI 忙碌中，這一章改由本機引擎寫，文風可能和上一章不同。"}}));}catch(_){}
     }
 
     const fallback = window.DestinyEngine.pickDynamicScenario(species, name, age, biome, countryData, chapterIdx, expMode);
@@ -492,7 +486,10 @@ ${expGuide}
 2. 提供一段生動精闢的風格解析與一段短小精彩的示範小說片段。
 3. 輸出合法的 STRICT JSON 物件：
 {
-  "replyText": "給玩家的親切回覆與風格解析（繁體中文，約 80~140 字）",
+  "replyText": "用平常講話的口氣回覆，不要廣告腔（繁體中文，約 60~100 字）",
+  "understood": "你理解玩家想要什麼，一句話講清",
+  "changes": ["會改的設定逐項列，沒改的不要列"],
+  "notUnderstood": ["沒懂或做不到的逐項列，沒有就空陣列"],
   "styleConfig": {
     "name": "風格簡稱（例如：貓戰士：荒野部落風格）",
     "directive": "提煉給 AI 小說生成的核心提示指令（包含角色對話方式、專屬詞彙與感情基調）",
@@ -515,19 +512,12 @@ ${expGuide}
       const raw = await this.callLlm(messages, true);
       const parsed = this.parseJsonSafely(raw);
       if (parsed && parsed.replyText && parsed.styleConfig) {
-        return parsed;
+        parsed.ok=true; return parsed;
       }
     } catch (e) {
       console.warn("風格顧問 AI 呼叫異常：", e);
     }
 
-    return {
-      replyText: `已為您成功調校並匹配「${userMessage}」的荒野文學風格！系統將強化生靈之間的擬人化直接對話（「……」）、鮮明獨特的世界觀詞彙與身歷其境的感官細節。`,
-      styleConfig: {
-        name: userMessage.length > 16 ? userMessage.slice(0, 16) + "..." : userMessage,
-        directive: `嚴格參照「${userMessage}」筆觸，生靈以引號直接對話，刻畫深刻的同袍牽絆與野性本能。`,
-        chapterFormat: "第{num}章"
-      }
-    };
+    return { ok:false, replyText:"AI 沒回應，這次沒有改任何設定。可以再試一次，或換個說法。", understood:"", changes:[], notUnderstood:["AI 服務沒回應"], styleConfig:null };
   }
 };

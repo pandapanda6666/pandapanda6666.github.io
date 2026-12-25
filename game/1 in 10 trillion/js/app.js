@@ -1088,27 +1088,30 @@
 
       const thinkingDiv = document.createElement("div");
       thinkingDiv.className = "tuner-msg bot-msg";
-      thinkingDiv.innerHTML = `<div class="tuner-bubble"><i class="fas fa-spinner fa-spin"></i> 顧問正在研讀並調校筆觸世界觀...</div>`;
+      thinkingDiv.innerHTML = `<div class="tuner-bubble"><i class="fas fa-spinner fa-spin"></i> 正在問 AI，好了會列出它懂了什麼、改了什麼…</div>`;
       el.styleTunerChatBox.appendChild(thinkingDiv);
       el.styleTunerChatBox.scrollTop = el.styleTunerChatBox.scrollHeight;
 
       try {
         const res = await window.AiService.tuneAuthorStyleWithAi(inputVal, tunerHistory.slice(-4));
         thinkingDiv.remove();
-        if (res && res.replyText) {
-          appendTunerMessage("bot", res.replyText);
+        if (res && res.ok === false) {
+          pendingTunedStyle = null;
+          appendTunerMessage("bot", res.replyText || "AI 沒回應，這次沒有改任何設定。可以再試一次，或換個說法。");
+          if (el.currentTunedStyleSummary) el.currentTunedStyleSummary.textContent = "尚未套用：AI 這次沒成功，設定沒變";
+        } else if (res && res.replyText) {
+          const lines=[res.replyText,"","AI 理解到的："+(res.understood||"（AI 沒說清楚，請看下面要改的內容再決定）"),"會改的設定："+((res.changes&&res.changes.length)?res.changes.join("；"):(res.styleConfig?("寫作風格改成「"+res.styleConfig.name+"」"):"沒有")), "沒懂或沒改的："+((res.notUnderstood&&res.notUnderstood.length)?res.notUnderstood.join("；"):"AI 沒提出疑問"),"","還沒套用。看完覺得對，再按下面「套用此風格設定」。"];
+          appendTunerMessage("bot", lines.join("\n"));
           tunerHistory.push({ role: "assistant", content: res.replyText });
           if (res.styleConfig) {
             pendingTunedStyle = res.styleConfig;
-            if (el.currentTunedStyleSummary) {
-              el.currentTunedStyleSummary.textContent = `已調校風格：${res.styleConfig.name}`;
-            }
+            if (el.currentTunedStyleSummary) el.currentTunedStyleSummary.textContent = `待確認套用：${res.styleConfig.name}（還沒生效）`;
           }
         }
       } catch (err) {
         thinkingDiv.remove();
-        appendTunerMessage("bot", "風格調校完成！已為您匹配相應的野生文學規則。");
-        pendingTunedStyle = { name: inputVal, directive: inputVal };
+        pendingTunedStyle = null;
+        appendTunerMessage("bot", "AI 沒回應，這次沒有改任何設定。可以再試一次。");
       }
     };
 
@@ -1130,6 +1133,7 @@
           alert("請先在對話中輸入您想調校的風格或點選快速推薦！");
           return;
         }
+        if (!confirm("確定套用「"+pendingTunedStyle.name+"」嗎？之後生成的章節會照這個風格寫。")) return;
         state.selectedAuthor = pendingTunedStyle;
         updateAuthorHint(state.selectedAuthor);
 
@@ -1172,6 +1176,26 @@
       });
     }
 
+
+
+    window.addEventListener("ai-fallback",(e)=>{
+      let bar=document.getElementById("aiFallbackBar");
+      if(!bar){bar=document.createElement("div");bar.id="aiFallbackBar";bar.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:99999;background:#333;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;max-width:90vw";document.body.appendChild(bar);}
+      bar.textContent=e.detail.message; bar.style.display="block";
+      clearTimeout(bar._t); bar._t=setTimeout(()=>bar.style.display="none",6000);
+    });
+    // 死按鈕修復：查看全部/移轉/整理/自然音效
+    const bindDead=(id,fn)=>{const b=document.getElementById(id); if(b) b.addEventListener("click",fn);};
+    bindDead("heroMemoAll",()=>{ if(typeof showMemorialHall==="function") showMemorialHall(); });
+    bindDead("moveBtnIntro",()=>{
+      const data={exportedAt:new Date().toISOString(),note:"十兆分之一前世紀錄匯出，換裝置時可留存",pastLives:JSON.parse(localStorage.getItem("10t_past_shelf")||"[]")};
+      const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"})); a.download="十兆分之一-前世紀錄.json"; a.click(); URL.revokeObjectURL(a.href);
+    });
+    bindDead("clearPastBtn",()=>{
+      if(!confirm("整理紀錄會刪掉這台裝置上的前世紀錄，刪了救不回來。確定要刪嗎？")) return;
+      localStorage.removeItem("10t_past_shelf"); location.reload();
+    });
+    bindDead("musicToggleBtn",()=>{ toggleAmbientSound(); });
     // 主題與音效
     el.themeToggleBtn.addEventListener("click", toggleTheme);
     el.ambientSoundBtn.addEventListener("click", toggleAmbientSound);
@@ -4174,7 +4198,7 @@
         this.rooms = [
           {
             id: "room_arctic_expedition",
-            name: "極地冰原生存盟約",
+            name: "示範房間（AI 成員）· 極地冰原生存盟約",
             creator: {
               username: "arctic_elder",
               nickname: "極地守護者",
@@ -4214,7 +4238,7 @@
           },
           {
             id: "room_panda_team",
-            name: "PandaPanda 核心生態研發組",
+            name: "示範房間（AI 成員）· PandaPanda 核心生態研發組",
             creator: {
               username: "pandapanda",
               nickname: "PandaPanda",
@@ -4242,7 +4266,7 @@
           },
           {
             id: "room_secret_haven",
-            name: "深海遠古隱秘庇護所",
+            name: "示範房間（AI 成員）· 深海遠古隱秘庇護所",
             creator: {
               username: "deep_abyss",
               nickname: "深海引路人",
@@ -4306,18 +4330,18 @@
               try { this.socket.disconnect(); } catch (e) {}
               this.socket = null;
             }
-            this.updateStatusUI(true, "十兆多人共生 (荒野共生網)");
+            this.updateStatusUI(false, "離線示範：同伴是 AI，不是真人玩家");
           });
 
           this.socket.on("disconnect", () => {
-            this.updateStatusUI(true, "十兆多人共生 (荒野共生網)");
+            this.updateStatusUI(false, "離線示範：同伴是 AI，不是真人玩家");
           });
         } catch (e) {
           this.socket = null;
-          this.updateStatusUI(true, "十兆多人共生 (荒野共生網)");
+          this.updateStatusUI(false, "離線示範：同伴是 AI，不是真人玩家");
         }
       } else {
-        this.updateStatusUI(true, "十兆多人共生 (荒野共生網)");
+        this.updateStatusUI(false, "離線示範：同伴是 AI，不是真人玩家");
       }
     },
 
@@ -4335,9 +4359,9 @@
 
     toggleMultiplayerMode() {
       state.isMultiplayer = !state.isMultiplayer;
-      this.updateStatusUI(true, state.isMultiplayer ? "十兆多人共生" : "單機沉浸模式");
+      this.updateStatusUI(!!(this.socket&&this.socket.connected), state.isMultiplayer ? (this.socket&&this.socket.connected?"多人連線中（真人）":"離線示範：同伴是 AI，不是真人玩家") : "單機模式");
       alert(state.isMultiplayer
-        ? "【十兆多人即時共生已開啟】\n你將與同生境的其他物種玩家共同生活在同個世界，時間無法暫停，突發抉擇先選擇先贏！"
+        ? "【共生模式已開啟】\n目前沒有連上真人伺服器時，同伴是 AI 示範成員，不是真人玩家。連線成功後狀態列會寫「多人連線中（真人）」。"
         : "【已切換為單人沉浸模式】\n你可自由掌控時間推演與閱讀步調。"
       );
     },
