@@ -2430,7 +2430,7 @@
                                 if (typeof auth !== 'undefined' && typeof onAuthStateChanged !== 'undefined') {
                                     const unsubscribe = onAuthStateChanged(auth, (user) => {
                                         if (user) {
-                                            socket.emit('googleLogin', { email: user.email, name: user.displayName });
+                                            sendGoogleLogin(user);
                                         } else {
                                             showMsg("登入狀態已過期，請重新登入", "error");
                                             toggleView('login');
@@ -2634,7 +2634,7 @@ localStorage.removeItem('panda_session_token');
                 if (typeof auth !== 'undefined' && typeof onAuthStateChanged !== 'undefined') {
                     const unsubscribe = onAuthStateChanged(auth, (user) => {
                         if (user) {
-                            socket.emit('googleLogin', { email: user.email, name: user.displayName });
+                            sendGoogleLogin(user);
                         } else {
                             if (requireLogin) toggleView('login'); else toggleView('guest');
                         }
@@ -2840,6 +2840,18 @@ localStorage.removeItem('panda_session_token');
                 return `${prefix}：網域未獲授權 (${window.location.hostname})。請至 Firebase 控制台 (Authentication -> Settings -> Authorized domains) 將此網域加入授權白名單。`;
             }
             return `${prefix}: ${error ? error.message : '未知錯誤'}`;
+        }
+
+        // 把 Google 簽發的登入憑證交給伺服器驗證，伺服器不再相信網頁自己填的信箱
+        async function sendGoogleLogin(user) {
+            try {
+                const idToken = await user.getIdToken();
+                socket.emit('googleLogin', { idToken: idToken });
+            } catch (error) {
+                console.error("取得 Google 登入憑證失敗:", error);
+                showMsg("Google 登入驗證失敗，請重新登入", "error");
+                toggleView('login');
+            }
         }
 
         window.handleRegGoogleAuth = async function() {
@@ -3640,7 +3652,7 @@ localStorage.removeItem('panda_session_token');
 
 
 
-                socket.emit('googleLogin', { email: result.user.email, name: result.user.displayName });
+                await sendGoogleLogin(result.user);
 
             } catch (error) {
                 console.error("Google 登入失敗:", error);
@@ -3651,7 +3663,7 @@ localStorage.removeItem('panda_session_token');
 
 
 
-        window.handleRegister = function() {
+        window.handleRegister = async function() {
 
             if (!socket || !socket.connected) return showMsg("伺服器連線中或已斷線，請稍候再試", "error");
 
@@ -3714,6 +3726,10 @@ avatar: window.currentRegAvatarBase64 || ''
                 payload.email = window.tempRegEmail;
                 payload.username = window.tempRegEmail;
                 payload.password = "Google_Auth";
+                const gUser = auth.currentUser;
+                if (!gUser || (gUser.email || '').toLowerCase() !== window.tempRegEmail.toLowerCase()) return showMsg("Google 連結已失效，請重新連結 Google 帳號", "error");
+                try { payload.idToken = await gUser.getIdToken(); }
+                catch (error) { return showMsg("Google 驗證失敗，請重新連結 Google 帳號", "error"); }
             } else {
                 if (!u || !p || !nk || !ln || !fn || !gender || !birthday) return showMsg("請填寫所有標示星號的必填項目", "error");
                 if (!email) return showMsg("必須輸入電子郵件", "error");
