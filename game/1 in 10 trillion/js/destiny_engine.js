@@ -89,31 +89,31 @@ window.DestinyEngine = {
     const list = [];
     if (isHuman) {
       const c = countryData || { name: "本地" };
-      list.push({ relation: "父親", name: "父親", age: 29, status: "健康", bond: 88, icon: "fa-person" });
-      list.push({ relation: "母親", name: "母親", age: 27, status: "健康", bond: 94, icon: "fa-person-dress" });
+      list.push({ relation: "父親", name: "父親", age: 29, status: "健康", bond: 88, icon: "fa-person", isAlive: true });
+      list.push({ relation: "母親", name: "母親", age: 27, status: "健康", bond: 94, icon: "fa-person-dress", isAlive: true });
       if (Math.random() > 0.4) {
-        list.push({ relation: "手足", name: "哥哥", age: 3, status: "活潑", bond: 82, icon: "fa-child" });
+        list.push({ relation: "手足", name: "哥哥", age: 3, status: "活潑", bond: 82, icon: "fa-child", isAlive: true });
       }
       if (Math.random() > 0.6) {
-        list.push({ relation: "手足", name: "妹妹", age: 1, status: "健康", bond: 85, icon: "fa-baby" });
+        list.push({ relation: "手足", name: "妹妹", age: 1, status: "健康", bond: 85, icon: "fa-baby", isAlive: true });
       }
     } else {
       const sId = species.id;
       if (sId === "gray_wolf") {
-        list.push({ relation: "首領母狼", name: "母狼·霜影", age: 5, status: "健壯巡守", bond: 95, icon: "fa-shield-heart" });
-        list.push({ relation: "首領公狼", name: "灰首·裂爪", age: 6, status: "狼群領航", bond: 88, icon: "fa-paw" });
-        list.push({ relation: "同巢手足", name: "灰尾", age: 0, status: "稚嫩玩耍", bond: 90, icon: "fa-paw" });
-        list.push({ relation: "同巢手足", name: "白足", age: 0, status: "緊隨母腹", bond: 88, icon: "fa-paw" });
+        list.push({ relation: "首領母狼", name: "母狼·霜影", age: 5, status: "健壯巡守", bond: 95, icon: "fa-shield-heart", isAlive: true });
+        list.push({ relation: "首領公狼", name: "灰首·裂爪", age: 6, status: "狼群領航", bond: 88, icon: "fa-paw", isAlive: true });
+        list.push({ relation: "同巢手足", name: "灰尾", age: 0, status: "稚嫩玩耍", bond: 90, icon: "fa-paw", isAlive: true });
+        list.push({ relation: "同巢手足", name: "白足", age: 0, status: "緊隨母腹", bond: 88, icon: "fa-paw", isAlive: true });
       } else if (sId === "orca") {
-        list.push({ relation: "家族族長", name: "老祖母·碧浪", age: 48, status: "領航聲納", bond: 96, icon: "fa-water" });
-        list.push({ relation: "生母", name: "長泳·鳴波", age: 22, status: "並肩伴游", bond: 98, icon: "fa-fish" });
-        list.push({ relation: "同輩幼鯨", name: "破浪", age: 2, status: "嬉浪躍游", bond: 85, icon: "fa-fish" });
+        list.push({ relation: "家族族長", name: "老祖母·碧浪", age: 48, status: "領航聲納", bond: 96, icon: "fa-water", isAlive: true });
+        list.push({ relation: "生母", name: "長泳·鳴波", age: 22, status: "並肩伴游", bond: 98, icon: "fa-fish", isAlive: true });
+        list.push({ relation: "同輩幼鯨", name: "破浪", age: 2, status: "嬉浪躍游", bond: 85, icon: "fa-fish", isAlive: true });
       } else if (sId === "emperor_penguin") {
-        list.push({ relation: "育雛父親", name: "暖腹·蒼羽", age: 7, status: "抵禦暴風雪", bond: 98, icon: "fa-shield-halved" });
-        list.push({ relation: "遠海捕食母企鵝", name: "踏海·清露", age: 6, status: "返航途中", bond: 92, icon: "fa-crow" });
+        list.push({ relation: "育雛父親", name: "暖腹·蒼羽", age: 7, status: "抵禦暴風雪", bond: 98, icon: "fa-shield-halved", isAlive: true });
+        list.push({ relation: "遠海捕食母企鵝", name: "踏海·清露", age: 6, status: "返航途中", bond: 92, icon: "fa-crow", isAlive: true });
       } else {
         list.push({ relation: "守護母體", name: "母體", age: Math.max(1, Math.floor(species.avgAgeWild * 0.5)), status: "悉心哺育", bond: 95, icon: "fa-heart" });
-        list.push({ relation: "同巢手足", name: "同巢幼體", age: 0, status: "相依取暖", bond: 86, icon: "fa-paw" });
+        list.push({ relation: "同巢手足", name: "同巢幼體", age: 0, status: "相依取暖", bond: 86, icon: "fa-paw", isAlive: true });
       }
     }
     return list;
@@ -503,7 +503,8 @@ window.DestinyEngine = {
     }
 
     return {
-      age: group.startAge,
+      age: group.endAge,
+      startAge: group.startAge,
       endAge: group.endAge,
       ageLabel,
       type: "consolidated_period",

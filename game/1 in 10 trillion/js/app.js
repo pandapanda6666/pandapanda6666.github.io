@@ -28,7 +28,7 @@
     eraYear: 1990,               // 過去時代年份 (1950-2025)
     drawMode: "birth",           // birth (此刻出生的生靈), pop (現存群體)
     lifePace: "30",              // 30 (約30分鐘), 60 (約1小時), 90 (約1小時30分鐘)
-    homeCountry: "taiwan",           // 使用者母國，預設台灣
+    homeCountry: "",                 // 使用者母國（選填，不預選）
     skipHeavy: false,            // 略過可怕/過於沉重的情節
     autoDecision: false,         // 自動抉擇開關 (不中斷小說流暢閱讀)
     pauseOnReflection: true,     // 里程碑沉思停頓 (5, 15, 30, 50, 70歲)
@@ -583,6 +583,14 @@
           el.eraGroup.querySelectorAll(".seg-btn").forEach(b => b.classList.remove("active"));
           btn.classList.add("active");
           state.era = btn.dataset.era;
+          const eraHints = {
+            past: "在過去的世界出生，統計與生活條件照那個年代走。",
+            now: "在今天的世界裡過完一生。現在的統計會一直延續到最後。",
+            future: "在未來的世界出生，條件是推測的，越往後越不確定。",
+            any: "過去、現在、未來隨機抽一個世界。"
+          };
+          const eh = document.getElementById("eraHint");
+          if (eh) eh.textContent = eraHints[state.era] || eraHints.now;
           if (el.eraYrRow) {
             el.eraYrRow.style.display = (state.era === "past") ? "flex" : "none";
           }
@@ -1196,6 +1204,15 @@
       localStorage.removeItem("10t_past_shelf"); location.reload();
     });
     bindDead("musicToggleBtn",()=>{ toggleAmbientSound(); });
+    const setupToggleBtn = document.getElementById("setupToggleBtn");
+    if (setupToggleBtn) setupToggleBtn.addEventListener("click", () => {
+      const panel = document.getElementById("setupPanel");
+      const collapsed = panel.classList.toggle("setup-collapsed");
+      setupToggleBtn.setAttribute("aria-expanded", String(!collapsed));
+      setupToggleBtn.innerHTML = collapsed
+        ? '更多出生設定（時代、物種池以外的細項）<i class="fas fa-chevron-down"></i>'
+        : '收起出生設定<i class="fas fa-chevron-up"></i>';
+    });
     // 主題與音效
     el.themeToggleBtn.addEventListener("click", toggleTheme);
     el.ambientSoundBtn.addEventListener("click", toggleAmbientSound);
@@ -1261,9 +1278,9 @@
 
     let candidates = window.SPECIES_DATABASE;
     if (state.selectedPool === "wild") {
-      candidates = candidates.filter(s => !s.isHuman && s.category === "mammal");
+      candidates = candidates.filter(s => !s.isHuman && (s.category === "mammal" || s.category === "reptile"));
     } else if (state.selectedPool === "marine") {
-      candidates = candidates.filter(s => s.category === "marine" || s.category === "avian");
+      candidates = candidates.filter(s => s.category === "marine" || s.category === "avian" || s.category === "fish");
     } else if (state.selectedPool === "human") {
       candidates = candidates.filter(s => s.isHuman);
     }
@@ -1389,7 +1406,8 @@
         el.certExpBadge.innerHTML = '<i class="fas fa-heart"></i> 故事體驗';
       }
     }
-    document.getElementById("certSerialNo").textContent = `NO. 10T-${Math.floor(10000 + Math.random() * 90000)}`;
+    if (!life.serialNo) life.serialNo = "10T-" + Math.floor(10000 + Math.random() * 90000);
+    document.getElementById("certSerialNo").textContent = `NO. ${life.serialNo}`;
 
     const iconEl = document.getElementById("certAvatarIcon");
     if (s.isHuman) iconEl.className = "fas fa-person";
@@ -1499,7 +1517,7 @@
     ctx.fillRect(0, 0, w, h);
 
     const toCanvasX = (lng) => Math.round(((lng + 180) / 360) * w);
-    const toCanvasY = (lat) => Math.round(((90 - lat) / 180) * h);
+    const toCanvasY = (lat) => Math.round(((78 - Math.max(-62, Math.min(78, lat))) / 140) * h);
 
     // 經緯格線
     ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
@@ -1568,7 +1586,8 @@
 
       ctx.font = "10px sans-serif";
       ctx.fillStyle = "#34D399";
-      ctx.fillText(homeCoord.name || "母國", hx + 8, hy + 3);
+      const hName = homeCoord.name || "母國";
+      ctx.fillText(hName, Math.min(hx + 8, w - ctx.measureText(hName).width - 2), hy + 3);
     }
 
     // 若有降生地座標：金色光環標記與連線
@@ -1611,7 +1630,8 @@
 
       ctx.font = "bold 10px sans-serif";
       ctx.fillStyle = "#FBBF24";
-      ctx.fillText(targetCoord.name || "降生地", tx + 8, ty - 4);
+      const tName = targetCoord.name || "降生地";
+      ctx.fillText(tName, Math.min(tx + 8, w - ctx.measureText(tName).width - 2), ty - 4);
     }
   }
 
@@ -1623,11 +1643,8 @@
       name: life.countryData ? life.countryData.name : life.biome.name
     };
 
-    const hc = (window.HOME_COUNTRIES_LIST || []).find(c => c.id === state.homeCountry) || {
-      lat: 23.6978, lng: 120.9605, name: "台灣"
-    };
-
-    drawWorldMap(el.certMap, targetCoord, { lat: hc.lat, lng: hc.lng, name: hc.name });
+    const hc = (window.HOME_COUNTRIES_LIST || []).find(c => c.id === state.homeCountry);
+    drawWorldMap(el.certMap, targetCoord, hc ? { lat: hc.lat, lng: hc.lng, name: hc.name } : null);
   }
 
   function renderCertHome(life) {
@@ -2513,6 +2530,13 @@
 
   function setPauseState(paused) {
     state.isPaused = paused;
+    if (el.pauseBtn) {
+      el.pauseBtn.disabled = !!state.isMultiplayer;
+      el.pauseBtn.title = state.isMultiplayer
+        ? "共生示範中不能暫停：同伴是 AI 不是真人，時間會繼續走"
+        : "暫停/繼續生命推演";
+      el.pauseBtn.classList.toggle("pause-disabled", !!state.isMultiplayer);
+    }
     if (paused) {
       el.pauseBtn.classList.remove("active");
       el.pauseIcon.className = "fas fa-play";
@@ -2527,10 +2551,8 @@
   }
 
   function togglePause() {
-    if (state.isMultiplayer) {
-      alert("【共生示範】同伴是 AI 不是真人。時間會繼續走，請盡快選擇。");
-      return;
-    }
+    if (state.isMultiplayer) return; // 按鈕已禁用並標明原因
+
     setPauseState(!state.isPaused);
     if (!state.isPaused) {
       restartSimulationTimer();
@@ -3239,6 +3261,7 @@
     if (state.isGameOver && state.isDeathNoticed) return; // 避免重複觸發
     state.isGameOver = true;
     state.isDeathNoticed = true;
+    if (state.currentLife && state.currentLife.deathAge == null) state.currentLife.deathAge = state.currentAge;
     setPauseState(true);
     if (state.timerId) {
       clearInterval(state.timerId);
@@ -3327,7 +3350,7 @@
 
     const charTitle = life.name ? `${titlePrefix} · ${life.name}` : `${titlePrefix} (這片土地上的生靈)`;
     document.getElementById("memoCharTitle").textContent = charTitle;
-    document.getElementById("memoLifespan").textContent = `享年 ${state.currentAge} ${s.unit} (${s.isHuman ? life.countryData.name : life.biome.name})`;
+    document.getElementById("memoLifespan").textContent = `享年 ${life.deathAge ?? state.currentAge} ${s.unit} (${s.isHuman ? life.countryData.name : life.biome.name})`;
     document.getElementById("memoDeathCause").textContent = life.deathCause;
     document.getElementById("memoPercentile").textContent = `${life.survivalPercentile}% 的同族生靈`;
     document.getElementById("memoChoicesCount").textContent = `${state.choicesMadeCount} 次關鍵抉擇`;
@@ -3338,7 +3361,7 @@
     document.getElementById("memoEulogyText").textContent = state.eulogy;
 
     // 1in8b 荒野追思館典藏更新 (存入書架、點燭渲染、留言牆渲染)
-    saveLifeToPastShelf(life, state.currentAge, state.choicesMadeCount, state.eulogy, state.fullNovelText);
+    saveLifeToPastShelf(life, life.deathAge ?? state.currentAge, state.choicesMadeCount, state.eulogy, state.fullNovelText);
     renderCandleCount();
     renderMemorialWall();
     renderPastShelf();
@@ -3609,7 +3632,8 @@
     } catch (e) { shelf = []; }
 
     const entry = {
-      id: "shelf_" + Date.now(),
+      id: life.serialNo ? "shelf_" + life.serialNo : "shelf_" + Date.now(),
+      serialNo: life.serialNo || "",
       speciesName: life.species.name,
       charName: life.name || "荒野無名生靈",
       age: age,
@@ -3639,6 +3663,9 @@
       shelf = JSON.parse(localStorage.getItem(PAST_SHELF_KEY) || "[]");
     } catch (e) { shelf = []; }
 
+    const cnt = document.getElementById("pastShelfCount");
+    if (cnt) cnt.textContent = `已典藏 ${shelf.length} 段生命`;
+    renderIntroPastLives();
     el.pastShelfList.innerHTML = "";
     if (shelf.length === 0) {
       el.pastShelfList.innerHTML = `<div style="grid-column:span 3; color:var(--text-muted); font-size:13px; text-align:center; padding:20px;">荒野書架尚無過往生靈的傳奇，當前生命結束後將在此被永恆典藏。</div>`;
@@ -3789,16 +3816,17 @@
     if (isMemorial) {
       shareTitle = `${s.name} · ${name}`;
       shareQuote = state.eulogy || "風吹過荒原，帶走了最後一道足跡。在星族的永恆獵場中自由奔跑吧。";
-      statsLine = `享年 ${state.currentAge} ${s.unit} | 超越 ${life.survivalPercentile}% 同族 | 歷經 ${state.choicesMadeCount} 次關鍵抉擇`;
+      statsLine = `享年 ${life.deathAge ?? state.currentAge} ${s.unit} | 超越 ${life.survivalPercentile}% 同族 | 歷經 ${state.choicesMadeCount} 次關鍵抉擇`;
     } else {
       shareTitle = `${s.name} · ${name}`;
       shareQuote = life.prologueNovel ? life.prologueNovel.slice(0, 110) + "..." : "初誕於大地微光之中。";
       statsLine = `原生棲地：${s.isHuman ? life.countryData.name : life.biome.name} | 性別：${life.gender || '雄性'}`;
     }
 
-    if (el.scSerial) el.scSerial.textContent = `NO. 10T-${Math.floor(10000 + Math.random() * 90000)}`;
+    if (!life.serialNo) life.serialNo = "10T-" + Math.floor(10000 + Math.random() * 90000);
+    if (el.scSerial) el.scSerial.textContent = `NO. ${life.serialNo}`;
     if (el.scTitle) el.scTitle.textContent = shareTitle;
-    if (el.scMeta) el.scMeta.textContent = isMemorial ? `享年 ${state.currentAge} ${s.unit} · ${s.isHuman ? life.countryData.name : life.biome.name} · ${life.gender || '雄性'}` : statsLine;
+    if (el.scMeta) el.scMeta.textContent = isMemorial ? `享年 ${life.deathAge ?? state.currentAge} ${s.unit} · ${s.isHuman ? life.countryData.name : life.biome.name} · ${life.gender || '雄性'}` : statsLine;
     if (el.scStory) el.scStory.textContent = `「${shareQuote}」`;
     if (el.scStats) {
       el.scStats.innerHTML = isMemorial
@@ -3829,6 +3857,11 @@
   function initIntroPageAndMap() {
     if (el.homeSel && window.HOME_COUNTRIES_LIST) {
       el.homeSel.innerHTML = "";
+      const noneOpt = document.createElement("option");
+      noneOpt.value = "";
+      noneOpt.textContent = "不指定故鄉對比";
+      if (!state.homeCountry) noneOpt.selected = true;
+      el.homeSel.appendChild(noneOpt);
       window.HOME_COUNTRIES_LIST.forEach(c => {
         const opt = document.createElement("option");
         opt.value = c.id;
@@ -3844,8 +3877,8 @@
     }
 
     if (el.tgMap) {
-      const hc = (window.HOME_COUNTRIES_LIST || []).find(c => c.id === state.homeCountry) || { lat: 23.6978, lng: 120.9605, name: "台灣" };
-      drawWorldMap(el.tgMap, null, { lat: hc.lat, lng: hc.lng, name: hc.name });
+      const hc = (window.HOME_COUNTRIES_LIST || []).find(c => c.id === state.homeCountry);
+      drawWorldMap(el.tgMap, null, hc ? { lat: hc.lat, lng: hc.lng, name: hc.name } : null);
     }
 
     renderIntroPastLives();
@@ -3853,15 +3886,18 @@
   }
 
   function renderIntroPastLives() {
-    if (!el.pastLives) return;
+    const listEl = document.getElementById("pastLivesList");
+    if (!listEl) return;
     let shelf = [];
     try {
       shelf = JSON.parse(localStorage.getItem(PAST_SHELF_KEY) || "[]");
     } catch (e) { shelf = []; }
 
-    el.pastLives.innerHTML = "";
+    const sum = document.getElementById("pastSum");
+    if (sum) sum.textContent = `(已在本地瀏覽器度過 ${shelf.length} 段人生)`;
+    listEl.innerHTML = "";
     if (shelf.length === 0) {
-      el.pastLives.innerHTML = `<div style="font-size:12px; color:var(--text-muted); padding:8px 0;">尚無過去人生紀錄，點擊上方按鈕開始輪盤抽選！</div>`;
+      listEl.innerHTML = `<li style="font-size:12px; color:var(--text-muted); padding:8px 0;">尚無過去人生紀錄，點擊上方按鈕開始輪盤抽選！</li>`;
       return;
     }
 
@@ -3875,19 +3911,19 @@
         </div>
         <span style="font-size:11px; color:var(--accent-gold);">${escapeHtml(item.deathCause)}</span>
       `;
-      el.pastLives.appendChild(pill);
+      listEl.appendChild(pill);
     });
   }
 
-  let globalPulseCount = 0;
   function startLiveOddsTicker() {
-    setInterval(() => {
-      globalPulseCount++;
-      const births = 280000000 + (globalPulseCount * 4600);
-      const deaths = 195000000 + (globalPulseCount * 2800);
-      if (el.cBirth) el.cBirth.textContent = births.toLocaleString();
-      if (el.cDeath) el.cDeath.textContent = deaths.toLocaleString();
-    }, 800);
+    const t0 = Date.now();
+    const tick = () => {
+      const sec = (Date.now() - t0) / 1000;
+      if (el.cBirth) el.cBirth.textContent = Math.floor(sec * 4.3).toLocaleString();
+      if (el.cDeath) el.cDeath.textContent = Math.floor(sec * 2.0).toLocaleString();
+    };
+    tick();
+    setInterval(tick, 500);
   }
 
   // 5. 自動存檔與進度還原系統 (localStorage)
@@ -3961,7 +3997,7 @@
       state.eraYear = data.eraYear || 1990;
       state.drawMode = data.drawMode || "birth";
       state.lifePace = data.lifePace || "30";
-      state.homeCountry = (data.homeCountry === "TW" ? "taiwan" : data.homeCountry) || "taiwan";
+      state.homeCountry = (data.homeCountry === "TW" ? "taiwan" : data.homeCountry) || "";
       state.skipHeavy = !!data.skipHeavy;
       state.autoDecision = !!data.autoDecision;
       state.pauseOnReflection = data.pauseOnReflection !== undefined ? data.pauseOnReflection : true;
@@ -4070,7 +4106,10 @@
     if (!state.soundEnabled) {
       initWebAudio();
       state.soundEnabled = true;
+      if (state.ambientGain) state.ambientGain.gain.setValueAtTime(0.14, state.audioCtx.currentTime);
       el.ambientSoundLabel.textContent = "自然音效：開啟";
+      const mt = document.querySelector("#musicToggleBtn span");
+      if (mt) mt.textContent = "自然音效：開啟";
       el.ambientSoundBtn.classList.add("active");
     } else {
       if (state.ambientGain) {
@@ -4078,6 +4117,8 @@
       }
       state.soundEnabled = false;
       el.ambientSoundLabel.textContent = "自然音效：關閉";
+      const mt2 = document.querySelector("#musicToggleBtn span");
+      if (mt2) mt2.textContent = "自然音效：關閉";
       el.ambientSoundBtn.classList.remove("active");
     }
   }
@@ -4105,10 +4146,10 @@
 
     const filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
-    filter.frequency.setValueAtTime(420, ctx.currentTime);
+    filter.frequency.setValueAtTime(900, ctx.currentTime);
 
     state.ambientGain = ctx.createGain();
-    state.ambientGain.gain.setValueAtTime(0.04, ctx.currentTime);
+    state.ambientGain.gain.setValueAtTime(0.14, ctx.currentTime);
 
     whiteNoise.connect(filter);
     filter.connect(state.ambientGain);
@@ -4136,8 +4177,8 @@
       rePaginateBook(state.currentSpreadIndex);
     }
     if (el.tgMap) {
-      const hc = (window.HOME_COUNTRIES_LIST || []).find(c => c.id === state.homeCountry) || { lat: 23.6978, lng: 120.9605, name: "台灣" };
-      drawWorldMap(el.tgMap, null, { lat: hc.lat, lng: hc.lng, name: hc.name });
+      const hc = (window.HOME_COUNTRIES_LIST || []).find(c => c.id === state.homeCountry);
+      drawWorldMap(el.tgMap, null, hc ? { lat: hc.lat, lng: hc.lng, name: hc.name } : null);
     }
     if (el.certMap && state.currentLife) {
       renderCertMap(state.currentLife);
