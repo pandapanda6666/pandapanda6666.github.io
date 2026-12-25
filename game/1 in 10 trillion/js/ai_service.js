@@ -121,7 +121,7 @@ window.AiService = {
   getAuthorDirective(author = "erinhunter") {
     if (typeof author === "object" && author.name) {
       return `【指定文學風格】：請嚴格參照「${author.name}」${author.directive ? `（核心要求：${author.directive}）` : ''}。
-- 個體具備獨立思維與自我主見，打破刻板模式。
+- 雌性用「她」、雄性用「他」，鳥類覆蓋身體的是羽毛不是毛。個體具備獨立思維與自我主見，打破刻板模式。
 - 生靈之間請以直接引號對話交流（「……」），生動呈現同伴間的情感互動與內心牽絆。`;
     }
     if (author === "shenshixi") {

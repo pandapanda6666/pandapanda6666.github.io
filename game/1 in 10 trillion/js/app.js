@@ -2528,7 +2528,7 @@
 
   function togglePause() {
     if (state.isMultiplayer) {
-      alert("【十兆多人即時共生中】時間為全生境物種共同流逝，無法暫停！面對突發危機先選擇先贏！");
+      alert("【共生示範】同伴是 AI 不是真人。時間會繼續走，請盡快選擇。");
       return;
     }
     setPauseState(!state.isPaused);
@@ -3523,7 +3523,7 @@
   const PAST_SHELF_KEY = "10t_past_shelf";
 
   function handleLightCandle() {
-    let count = parseInt(localStorage.getItem(CANDLE_KEY) || "128", 10);
+    let count = parseInt(localStorage.getItem(CANDLE_KEY) || "0", 10);
     count++;
     localStorage.setItem(CANDLE_KEY, count);
     state.candleCount = count;
@@ -3540,7 +3540,7 @@
   }
 
   function renderCandleCount() {
-    const count = parseInt(localStorage.getItem(CANDLE_KEY) || "128", 10);
+    const count = parseInt(localStorage.getItem(CANDLE_KEY) || "0", 10);
     if (el.candleCount) {
       el.candleCount.textContent = count.toLocaleString();
     }
@@ -3725,7 +3725,7 @@
     if (!el.moveModal) return;
     let exportObj = {
       pastShelf: JSON.parse(localStorage.getItem(PAST_SHELF_KEY) || "[]"),
-      candleCount: parseInt(localStorage.getItem(CANDLE_KEY) || "128", 10),
+      candleCount: parseInt(localStorage.getItem(CANDLE_KEY) || "0", 10),
       memoPosts: JSON.parse(localStorage.getItem(MEMO_POSTS_KEY) || "[]"),
       exportedAt: Date.now()
     };
@@ -3764,7 +3764,7 @@
         localStorage.setItem(PAST_SHELF_KEY, JSON.stringify(curShelf));
       }
       if (typeof obj.candleCount === "number") {
-        const curC = parseInt(localStorage.getItem(CANDLE_KEY) || "128", 10);
+        const curC = parseInt(localStorage.getItem(CANDLE_KEY) || "0", 10);
         localStorage.setItem(CANDLE_KEY, Math.max(curC, obj.candleCount));
       }
       alert("紀錄合併還原成功！已為您同步生靈書架與點燭紀錄。");
@@ -5070,7 +5070,7 @@
       this.updateRoomBannerUI();
       this.updateRoomHubHeaderUI();
       this.generateHabitatPeers();
-      if (el.mpCardTitle) el.mpCardTitle.textContent = "同生地區在線生命";
+      if (el.mpCardTitle) el.mpCardTitle.textContent = "同地區 AI 同伴（示範，非真人）";
 
       this.switchTab("browseRooms");
       alert(`已退出「${roomName}」，返回荒野公共全域大廳。`);
@@ -5410,7 +5410,7 @@
       peersList.innerHTML = "";
       const countBadge = el.mpPeersCountBadge || document.getElementById("mpPeersCountBadge");
       if (countBadge) {
-        countBadge.textContent = `${this.peers.length} 隻共生中`;
+        countBadge.textContent = `${this.peers.length} 隻 AI 同伴（示範）`;
       }
 
       this.peers.forEach(p => {
@@ -6337,3 +6337,28 @@
   }
 })();
 
+
+// 盲測修復：按鈕重綁與對話框關閉（capture，避免被覆蓋層吃掉）
+document.addEventListener("DOMContentLoaded",()=>{
+  const on=(id,fn)=>{const e=document.getElementById(id); if(e) e.addEventListener("click",fn,true);};
+  const show=id=>{const e=document.getElementById(id); if(e) e.style.display="flex";};
+  const hide=id=>{const e=document.getElementById(id); if(e) e.style.display="none";};
+  on("tutorialBtn",()=>show("onboardingTourModal"));
+  on("gameTutorialBtn",()=>show("onboardingTourModal"));
+  on("moreTutorialBtn",()=>show("onboardingTourModal"));
+  on("langSelectBtn",e=>{e.stopPropagation();const d=document.getElementById("langDropdown"); if(d) d.style.display=d.style.display==="none"?"block":"none";});
+  document.querySelectorAll(".lang-opt").forEach(b=>b.addEventListener("click",()=>{const l=document.getElementById("curLangLabel"); if(l) l.textContent=b.textContent.trim(); hide("langDropdown"); if(b.dataset.lang!=="zh-TW") alert("目前只有繁體中文完整版，其他語言還沒做完，先維持繁體中文。");}));
+  on("speciesSearchBtn",()=>{ if(window.openSpeciesSearchModal) window.openSpeciesSearchModal(); else show("speciesSearchModal"); });
+  on("roomHubBtn",()=>show("roomHubModal"));
+  on("mpCardOpenHubBtn",()=>show("roomHubModal"));
+  on("moreBtn",e=>{e.stopPropagation();const m=document.getElementById("moreMenu"); if(m) m.style.display=m.style.display==="none"?"block":"none";});
+  on("closeCareModalBtn",()=>hide("careModal"));
+  on("careOkBtn",()=>hide("careModal"));
+  document.querySelectorAll("#careModal button").forEach(b=>{if(/我知道了|關閉/.test(b.textContent)) b.addEventListener("click",()=>hide("careModal"));});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"){["careModal","roomHubModal","speciesSearchModal","onboardingTourModal","styleTunerModal"].forEach(hide);}});
+  const send=document.getElementById("styleTunerSendBtn");
+  if(send) send.addEventListener("click",()=>{const i=document.getElementById("styleTunerInput"); if(i&&!i.value.trim()) alert("先寫一句你想要的寫法，例如：像貓戰士，短句多一點。");},true);
+  // 房間連結：明確標示示範加入
+  const room=new URLSearchParams(location.search).get("room");
+  if(room){const t=document.getElementById("currentRoomTag"); if(t) t.textContent="示範房間（AI 成員）"; show("roomHubModal");}
+});
