@@ -5974,17 +5974,8 @@ function isBannerActive(b, now = Date.now()) {
 
     if (isNormallyActive) return true;
 
-    // 若未開啟或不在排程內，檢查使用者是否持有被管理員開放的通行密鑰
-    try {
-        const unlocked = JSON.parse(localStorage.getItem('unlocked_hero_banners') || '{}');
-        const userPass = unlocked[String(b.id)];
-        if (userPass && Array.isArray(b.accessKeys) && b.accessKeys.length > 0) {
-            const matchedKey = b.accessKeys.find(k => String(k.pass).trim() === String(userPass).trim() && k.enabled !== false);
-            if (matchedKey) {
-                return true;
-            }
-        }
-    } catch(e) {}
+    // 未開啟的橫幅：通行密碼由伺服器檢查，通過的才會帶有 unlocked
+    if (b.unlocked === true) return true;
 
     return false;
 }
@@ -6000,7 +5991,8 @@ function escapeHtml(str) {
 }
 
 async function loadHeroData() {
-    function applyBannersList(list) {
+    function applyBannersList(list, full = false) {
+        window._bannersFull = full;
         bannersData = (list || []).map((b, idx) => ({
             id: b.id || String(idx + 1),
             enabled: b.enabled !== false,
@@ -6027,9 +6019,11 @@ async function loadHeroData() {
             images: (b.images && typeof b.images === 'object') ? b.images : { 'zh-TW': b.imageUrl || b.imageBase64 || '' },
             imageUrl: b.imageUrl || '',
             imageBase64: b.imageBase64 || null,
+            unlocked: b.unlocked === true,
             accessKeys: Array.isArray(b.accessKeys) ? b.accessKeys : []
         }));
-        localStorage.setItem('cached_banners', JSON.stringify(bannersData));
+        // 快取只留公開內容，不存通行密碼與未開啟的橫幅
+        localStorage.setItem('cached_banners', JSON.stringify(bannersData.filter(b => b.enabled && !b.unlocked).map(b => ({ ...b, accessKeys: [] }))));
         renderHeroData(true);
     }
 
@@ -6066,10 +6060,32 @@ async function loadHeroData() {
     }
 
     try {
-        const res = await fetch(`${sUrl.replace(/\/$/, '')}/api/banners`, { headers: { 'ngrok-skip-browser-warning': '69420' } });
+        const base = sUrl.replace(/\/$/, '');
+        const headers = { 'ngrok-skip-browser-warning': '69420' };
+        const token = localStorage.getItem('panda_session_token');
+        if (token) headers['X-Session-Token'] = token;
+        const res = await fetch(`${base}/api/banners`, { headers });
         if(res.ok) {
             const data = await res.json();
-            applyBannersList(data.banners || []);
+            let list = data.banners || [];
+            // 曾用專屬連結打開過的橫幅，請伺服器確認密碼後再加進來
+            let saved = {};
+            try { saved = JSON.parse(localStorage.getItem('unlocked_hero_banners') || '{}') || {}; } catch(e) {}
+            const items = Object.keys(saved).slice(0, 10).map(id => ({ id, pass: String(saved[id]) }));
+            if (items.length > 0) {
+                try {
+                    const ur = await fetch(`${base}/api/banners/unlock`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '69420' },
+                        body: JSON.stringify({ items })
+                    });
+                    const opened = ur.ok ? ((await ur.json()).banners || []) : [];
+                    const ids = new Set(opened.map(b => String(b.id)));
+                    if (data.full) list = list.map(b => ids.has(String(b.id)) ? { ...b, unlocked: true } : b);
+                    else list = list.filter(b => !ids.has(String(b.id))).concat(opened).sort((a, b) => (a.pos || 0) - (b.pos || 0));
+                } catch(e) { console.warn('專屬橫幅確認失敗:', e); }
+            }
+            applyBannersList(list, data.full === true);
         } else {
             await loadStaticBannersFallback();
         }
@@ -6560,6 +6576,9 @@ function updateBannerPos() {
 // Admin Functions: 固定編號、開關、排程、自訂排序
 async function openHeroAdmin() {
     if (!(await window.ensureAdminPanels())) return;
+    // 編輯前先拿完整清單（含未開啟的橫幅），避免儲存時漏掉
+    await loadHeroData();
+    if (!window._bannersFull) { alert('無法取得完整的橫幅清單，請確認伺服器連線並重新登入管理員帳號。'); return; }
     document.getElementById('heroAdminModal').style.display = 'flex';
     if (window.setModalScrollLock) window.setModalScrollLock('heroAdmin', true);
     renderBannerAdminList();
@@ -7936,6 +7955,7 @@ function handleBannerUpload(input) {
 }
 
 async function saveHeroData() {
+    if (!window._bannersFull) { alert('橫幅清單不完整，請關閉視窗重新開啟後再儲存。'); return; }
     const rows = document.querySelectorAll('.hero-admin-row');
     const newBanners = Array.from(rows).map((row, idx) => {
         const idInput = row.querySelector('.b-id');
@@ -8047,7 +8067,7 @@ async function saveHeroData() {
         const res = await fetch(`${sUrl.replace(/\/$/, '')}/api/banners/update`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '69420', 'X-Session-Token': localStorage.getItem('panda_session_token') || '' },
-            body: JSON.stringify({ banners: newBanners })
+            body: JSON.stringify({ banners: newBanners, full: true })
         });
         if(res.ok) {
             await loadHeroData();
