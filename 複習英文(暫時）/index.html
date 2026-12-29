@@ -4050,14 +4050,23 @@
             return 'https://tile-amber-unit.ngrok-free.dev';
         }
 
+        // 網址的 ?server= 任何人都能改，只接受官方伺服器與本機，避免登入 token 被送到陌生伺服器
+        async function resolveServerUrl(requested) {
+            const officialUrl = await fetchServerUrl();
+            if (!requested) return officialUrl;
+            try {
+                const url = new URL(decodeURIComponent(requested));
+                const isHttp = url.protocol === 'https:' || url.protocol === 'http:';
+                const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+                if (isHttp && (isLocal || url.origin === new URL(officialUrl).origin)) return url.origin;
+            } catch (e) {}
+            console.warn('[Socket] 已忽略不在允許清單內的 server 參數');
+            return officialUrl;
+        }
+
         async function initNetwork() {
-            let sUrl = '';
             const params = new URLSearchParams(window.location.search);
-            if (params.get('server')) {
-                sUrl = decodeURIComponent(params.get('server'));
-            } else {
-                sUrl = await fetchServerUrl();
-            }
+            const sUrl = await resolveServerUrl(params.get('server'));
 
             // 檢查 URL 或本地是否有 Token
             const token = params.get('token') || localStorage.getItem('panda_session_token');
