@@ -6,7 +6,7 @@
     <script>
         const _urlParams = new URLSearchParams(window.location.search);
         const _v = _urlParams.get('v') || _urlParams.get('version');
-        const CURRENT_VERSIONS = ['46', '47']; // 目前版本就是這一頁；版本 46 沒有備份，也留在這一頁
+        const CURRENT_VERSIONS = ['46', '47', '48']; // 目前版本就是這一頁；版本 46、47 沒有備份，也留在這一頁
         if (_v && !CURRENT_VERSIONS.includes(_v)) {
             if (window.location.href.includes('【備份】')) {
                 // If already in a backup (e.g. 複習英文(暫時）/【備份】/版本26/【檔案】/index.html)
@@ -1171,7 +1171,7 @@
                     <button type="button" class="history-filter-btn" data-filter="practice" onclick="filterGlobalHistory('practice')">練習模式</button>
                     <button type="button" class="history-filter-btn" data-filter="spell" onclick="filterGlobalHistory('spell')">填空遊戲</button>
                     <button type="button" class="history-filter-btn" data-filter="exam" onclick="filterGlobalHistory('exam')">模擬考</button>
-                    <button type="button" class="history-filter-btn" data-filter="log" onclick="filterGlobalHistory('log')">操作日誌</button>
+                    <button type="button" class="history-filter-btn" data-filter="log" onclick="filterGlobalHistory('log')">使用紀錄</button>
                 </div>
                 <button type="button" onclick="clearCurrentViewHistoryConfirm()" style="background: #b71c1c; color: white; border: none; border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
                     <span class="material-symbols-outlined" style="font-size: 15px;">delete_forever</span> 清空目前紀錄
@@ -1259,7 +1259,7 @@
             <span class="material-symbols-outlined" style="vertical-align: middle; font-size: 18px;">history</span> 歷史版本：
             <select onchange="if(this.value) window.location.href='?v='+this.value" style="padding: 4px 8px; border-radius: 5px; background: #34495e; color: white; border: 1px solid #7f8c8d; font-size: 13px;">
                 <option value="">選擇版本...</option>
-                <option value="47">版本 47 (最新)</option>
+                <option value="48">版本 48 (最新)</option>
                 <option value="45">版本 45</option>
                 <option value="44">版本 44</option>
                 <option value="43">版本 43</option>
@@ -2046,7 +2046,7 @@
         // 播放成功音效 (高音叮叮)
 
         // ========================================================
-        // 全域音量與靜音控制系統 (含操作日誌記錄)
+        // 全域音量與靜音控制系統 (含使用紀錄記錄)
         // ========================================================
         let masterVolume = parseInt(localStorage.getItem('panda_master_volume') || '100', 10);
         if (isNaN(masterVolume) || masterVolume < 0 || masterVolume > 100) masterVolume = 100;
@@ -3854,7 +3854,7 @@
 
             const exportPayload = {
                 appName: '英文單字閃卡',
-                version: '47',
+                version: '48',
                 exportTime: now.toISOString(),
                 words: words,
                 customWordDecks: customWordDecks,
@@ -3990,6 +3990,48 @@
         const appId = 'review-english';
         let socket = null;
         let currentUser = null;
+        let cloudReady = false; // 這次連線已通過登入驗證，才可讀寫雲端
+        let cloudWaiters = [];
+
+        // 「有沒有登入」和「有沒有連線」分開判斷，斷線時不可當成未登入
+        // guest 未登入 / verifying 有憑證、驗證中 / reconnecting 已登入但斷線 / linked 已登入且可用
+        function getCloudState() {
+            if (currentUser) return (cloudReady && socket && socket.connected) ? 'linked' : 'reconnecting';
+            const hasToken = new URLSearchParams(window.location.search).get('token') || localStorage.getItem('panda_session_token');
+            return hasToken ? 'verifying' : 'guest';
+        }
+
+        function isCloudLinked() {
+            return getCloudState() === 'linked';
+        }
+
+        function alertLoginRequired(msg) {
+            showCustomAlert(getCloudState() === 'verifying' ? '正在連線並確認登入狀態，請稍候幾秒再試。' : msg);
+        }
+
+        function refreshCloudStatusUI() {
+            updateStorageStatusUI(isCloudLinked());
+            updateDataManagementUI();
+        }
+
+        // 連線可用時執行 task；斷線時先重新連線，等登入驗證通過再執行
+        function withCloudConnection(task) {
+            if (isCloudLinked()) { task(); return; }
+            showCustomToast('正在重新連線至雲端...');
+            const waiter = { task };
+            waiter.timer = setTimeout(() => {
+                cloudWaiters = cloudWaiters.filter(w => w !== waiter);
+                showCustomAlert(currentUser ? '目前連不上雲端伺服器，請稍後再試。你仍是登入狀態，本機資料不受影響。' : '登入狀態已失效，請重新登入。');
+            }, 12000);
+            cloudWaiters.push(waiter);
+            if (socket && !socket.connected) socket.connect();
+        }
+
+        function runCloudWaiters() {
+            const list = cloudWaiters;
+            cloudWaiters = [];
+            list.forEach(w => { clearTimeout(w.timer); w.task(); });
+        }
 
         // 登入中心智慧動態導向解析器 (相容新版伺服器、Vercel新網站與GitHub舊網站網域)
         function getLoginHubUrl(action) {
@@ -4020,6 +4062,13 @@
                 badge.style.borderColor = '#2e7d32';
                 badge.innerHTML = `<span class="material-symbols-outlined" style="font-size: 16px; color: #4caf50;">cloud_done</span> 儲存模式：雲端儲存`;
                 badge.title = '已登入專屬帳號！所有單字庫、自訂組合、歷史作答紀錄與設定均即時自動同步至伺服器雲端空間。';
+            } else if (getCloudState() !== 'guest') {
+                const loggedIn = !!currentUser;
+                badge.style.background = 'rgba(2, 136, 209, 0.2)';
+                badge.style.color = '#81d4fa';
+                badge.style.borderColor = '#0288d1';
+                badge.innerHTML = `<span class="material-symbols-outlined" style="font-size: 16px; color: #4fc3f7;">sync</span> ${loggedIn ? '已登入，雲端重新連線中' : '正在確認登入'}`;
+                badge.title = loggedIn ? '目前與雲端斷線，會自動重新連線。這段時間的作答紀錄會先存在本機，連上後自動補傳。' : '正在連線並確認登入狀態。';
             } else {
                 badge.style.background = 'rgba(255, 255, 255, 0.08)';
                 badge.style.color = '#ffb74d';
@@ -4088,9 +4137,28 @@
                         checkLogin();
                     });
 
+                    // 斷線時保留登入狀態；被伺服器主動斷線時 socket.io 不會自動重連，需自行重連
+                    let serverKickCount = 0;
+                    socket.on('disconnect', (reason) => {
+                        console.warn('[Socket] Disconnected:', reason);
+                        cloudReady = false;
+                        flushingCloudRecords = false;
+                        refreshCloudStatusUI();
+                        if (reason === 'io server disconnect') {
+                            const delay = Math.min(3000 * Math.pow(2, serverKickCount++), 60000);
+                            setTimeout(() => { if (!socket.connected) socket.connect(); }, delay);
+                        }
+                    });
+                    const reconnectNow = () => {
+                        if (document.visibilityState === 'visible' && !socket.connected) socket.connect();
+                    };
+                    document.addEventListener('visibilitychange', reconnectNow);
+                    window.addEventListener('online', reconnectNow);
+
                     socket.on('loginResult', (data) => {
                         if (data && data.success) {
                             currentUser = data;
+                            cloudReady = true;
                             if (data.token) {
                                 localStorage.setItem('panda_session_token', data.token);
                             }
@@ -4106,7 +4174,8 @@
                             updateStorageStatusUI(true);
                             loadCloudData();
                             updateDataManagementUI();
-                            updateDataManagementUI();
+                            runCloudWaiters();
+                            flushPendingCloudRecords();
                         } else {
                             localStorage.removeItem('panda_session_token');
                             const url = new URL(window.location.href);
@@ -4115,6 +4184,7 @@
                                 window.history.replaceState({}, document.title, url.pathname + (url.search ? url.search : ''));
                             }
                             currentUser = null;
+                            cloudReady = false;
                             renderGuestUI();
                             updateStorageStatusUI(false);
                             updateDataManagementUI();
@@ -4265,7 +4335,7 @@
         function saveAppData(msg) {
             localStorage.setItem('english_flashcards_data', JSON.stringify(words));
             localStorage.setItem('customWordDecks', JSON.stringify(customWordDecks));
-            updateStorageStatusUI(!!(socket && socket.connected && currentUser));
+            updateStorageStatusUI(isCloudLinked());
             updateDataManagementUI();
         }
 
@@ -4275,8 +4345,12 @@
 
         // 查詢雲端最新資料與快取 (僅查詢專屬帳號空間，支援 devices 與 shared)
         function fetchCloudData(callback) {
-            if (!socket || !socket.connected || !currentUser) {
+            if (!currentUser) {
                 if (callback) callback(null);
+                return;
+            }
+            if (!isCloudLinked()) {
+                withCloudConnection(() => fetchCloudData(callback));
                 return;
             }
             const targetAppId = getUserAppId();
@@ -4315,7 +4389,7 @@
                 if (newName === current) return;
 
                 // 若已登入且雲端有舊名稱的資料，詢問或自動同步搬移
-                if (currentUser && socket && socket.connected) {
+                if (currentUser) {
                     fetchCloudData((cloudRaw) => {
                         let cloudData = normalizeCloudData(cloudRaw);
                         if (cloudData.devices[current] && !cloudData.devices[newName]) {
@@ -4340,8 +4414,8 @@
         // 重新命名雲端中的「任何裝置」(包含其他裝置)
         function renameCloudDevice(oldName) {
             logUserActivity('裝置管理', `點擊重新命名雲端裝置：${oldName}`);
-            if (!currentUser || !socket || !socket.connected) {
-                showCustomAlert('請先登入雲端帳號！');
+            if (!currentUser) {
+                alertLoginRequired('請先登入雲端帳號！');
                 return;
             }
             showCustomPrompt(`請輸入裝置「${oldName}」的新名稱：`, oldName, function(val) {
@@ -4419,7 +4493,7 @@
 
         // 登入時僅查詢雲端狀態，絕不自動合併或覆蓋本地資料
         function loadCloudData() {
-            if (!socket || !socket.connected || !currentUser) {
+            if (!isCloudLinked()) {
                 updateStorageStatusUI(false);
                 updateDataManagementUI();
                 return;
@@ -4432,10 +4506,33 @@
         }
 
         // 測驗結束時自動將該筆紀錄存至本裝置的雲端紀錄 (不影響本地與其他裝置)
+        // 先放進待傳清單，斷線時不會遺失，連上後自動補傳
+        let flushingCloudRecords = false;
+
+        function pendingCloudKey() {
+            return 'pendingCloudRecords_' + getUserAppId();
+        }
+
+        function readPendingCloudRecords() {
+            try { return JSON.parse(localStorage.getItem(pendingCloudKey()) || '[]'); } catch (e) { return []; }
+        }
+
         function saveDeviceHistoryRecordToCloud(modeKey, recordEntry) {
-            if (!currentUser || !socket || !socket.connected || !recordEntry) return;
+            if (!currentUser || !recordEntry) return;
+            const pending = readPendingCloudRecords();
+            pending.push({ modeKey, record: recordEntry });
+            localStorage.setItem(pendingCloudKey(), JSON.stringify(pending));
+            flushPendingCloudRecords();
+        }
+
+        function flushPendingCloudRecords() {
+            if (flushingCloudRecords || !isCloudLinked() || readPendingCloudRecords().length === 0) return;
+            flushingCloudRecords = true;
             const devName = getDeviceName();
             fetchCloudData((cloudRaw) => {
+                flushingCloudRecords = false;
+                if (!isCloudLinked()) return;
+                const pending = readPendingCloudRecords();
                 let cloudData = normalizeCloudData(cloudRaw);
                 if (!cloudData.devices[devName]) {
                     cloudData.devices[devName] = {
@@ -4444,31 +4541,34 @@
                         customWordDecks: {},
                         practiceHistory: [],
                         spellHistory: [],
-                        examHistory: [],
-                        updatedAt: Date.now(),
-                        dateStr: new Date().toLocaleString()
+                        examHistory: []
                     };
                 }
-                let arr = cloudData.devices[devName][modeKey] || [];
-                if (!arr.some(item => item.id && item.id === recordEntry.id)) {
-                    arr.push(JSON.parse(JSON.stringify(recordEntry)));
-                }
-                cloudData.devices[devName][modeKey] = arr;
-                cloudData.devices[devName].updatedAt = Date.now();
-                cloudData.devices[devName].dateStr = new Date().toLocaleString();
+                const dev = cloudData.devices[devName];
+                pending.forEach(({ modeKey, record }) => {
+                    if (!Array.isArray(dev[modeKey])) dev[modeKey] = [];
+                    if (!dev[modeKey].some(item => item.id && item.id === record.id)) dev[modeKey].push(record);
+                });
+                dev.updatedAt = Date.now();
+                dev.dateStr = new Date().toLocaleString();
                 cloudData.updatedAt = Date.now();
 
                 socket.emit('saveAppData', { appId: getUserAppId(), data: cloudData, projectName: `英文複習庫 (${currentUser.nickname || currentUser.username})` });
+                localStorage.removeItem(pendingCloudKey());
                 cachedCloudData = cloudData;
                 updateDataManagementUI();
+                if (currentHistorySource === 'cloud') {
+                    populateCloudHistoryDeviceSelect();
+                    renderGlobalHistoryList(currentHistoryFilter);
+                }
             });
         }
 
         // 上傳本機全部資料 (單字、組合、本地作答紀錄) 至本裝置的雲端獨立空間
         function uploadCurrentDeviceToCloud() {
             logUserActivity('雲端操作', '點擊上傳本地全部至本裝置雲端');
-            if (!currentUser || !socket || !socket.connected) {
-                showCustomAlert('請先登入專屬帳號後再執行備份！');
+            if (!currentUser) {
+                alertLoginRequired('請先登入專屬帳號後再執行備份！');
                 return;
             }
             const devName = getDeviceName();
@@ -4509,7 +4609,7 @@
         // 從指定雲端裝置載入單字與組合 (累加至共用單字工作區)
         function loadWordsFromCloudDevice(devName) {
             if (!currentUser) {
-                showCustomAlert('請先登入專屬帳號！');
+                alertLoginRequired('請先登入專屬帳號！');
                 return;
             }
             fetchCloudData((cloudRaw) => {
@@ -4586,8 +4686,8 @@
 
         // 放入「帳號共用區」(由單一選擇器統一處理)
         function putSelectedIntoSharedSpace() {
-            if (!currentUser || !socket || !socket.connected) {
-                showCustomAlert('請先登入專屬帳號！');
+            if (!currentUser) {
+                alertLoginRequired('請先登入專屬帳號！');
                 return;
             }
             const sel = document.getElementById('sharedUploadSelect');
@@ -4651,7 +4751,7 @@
         }
 
         function loadFromSharedSpace() {
-            if (!currentUser) { showCustomAlert('請先登入專屬帳號！'); return; }
+            if (!currentUser) { alertLoginRequired('請先登入專屬帳號！'); return; }
             fetchCloudData((cloudRaw) => {
                 let cloudData = normalizeCloudData(cloudRaw);
                 const sh = cloudData.shared;
@@ -4704,7 +4804,8 @@
                                    (JSON.parse(localStorage.getItem('spellHistory') || '[]').length) +
                                    (JSON.parse(localStorage.getItem('examHistory') || '[]').length);
 
-            const isCloud = !!(currentUser && socket && socket.connected);
+            const cloudState = getCloudState();
+            const isCloud = !!currentUser;
 
             if (!isCloud) {
                 container.innerHTML = `
@@ -4713,7 +4814,7 @@
                             <span class="material-symbols-outlined" style="color: #00acc1;">database</span> 資料管理中心
                         </h3>
                         <span style="font-size: 12px; background: rgba(255, 183, 77, 0.15); color: #ffb74d; padding: 4px 10px; border-radius: 12px; border: 1px solid #ffa726;">
-                            未登入（僅使用本地儲存）
+                            ${cloudState === 'verifying' ? '正在確認登入...' : '未登入（僅使用本地儲存）'}
                         </span>
                     </div>
 
@@ -4805,6 +4906,7 @@
                     </div>
                 </div>
 
+                ${cloudState === 'linked' ? '' : `<div style="background: rgba(2, 136, 209, 0.15); border: 1px solid #0288d1; color: #b3e5fc; border-radius: 8px; padding: 8px 12px; margin-bottom: 14px; font-size: 12.5px;">你已登入，目前與雲端斷線，正在自動重新連線。下方雲端內容可能不是最新。</div>`}
                 <div style="display: flex; flex-direction: column; gap: 14px;">
                     <!-- 1. 本地工作區 -->
                     <div style="background: #1b2631; border: 1px solid #2e7d32; border-radius: 8px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
@@ -6175,8 +6277,8 @@
         }
 
         function switchHistorySource(src) {
-            if (src === 'cloud' && (!currentUser || !socket || !socket.connected)) {
-                showCustomAlert('請先登入帳號即可查看雲端各裝置的作答紀錄！');
+            if (src === 'cloud' && !currentUser) {
+                alertLoginRequired('請先登入帳號即可查看雲端各裝置的作答紀錄！');
                 src = 'local';
             }
             currentHistorySource = src;
@@ -6191,13 +6293,16 @@
                 if (btnLocal) { btnLocal.style.background = '#00838f'; btnLocal.style.color = '#fff'; btnLocal.style.borderColor = '#00acc1'; }
                 if (btnCloud) { btnCloud.style.background = '#263238'; btnCloud.style.color = '#b0bec5'; btnCloud.style.borderColor = '#455a64'; }
                 if (cloudBar) cloudBar.classList.add('hidden');
-                if (btnUpload) btnUpload.style.display = (currentUser && socket && socket.connected) ? 'inline-flex' : 'none';
+                if (btnUpload) btnUpload.style.display = currentUser ? 'inline-flex' : 'none';
                 renderGlobalHistoryList(currentHistoryFilter);
             } else {
                 if (btnCloud) { btnCloud.style.background = '#0288d1'; btnCloud.style.color = '#fff'; btnCloud.style.borderColor = '#4fc3f7'; }
                 if (btnLocal) { btnLocal.style.background = '#263238'; btnLocal.style.color = '#b0bec5'; btnLocal.style.borderColor = '#455a64'; }
                 if (cloudBar) cloudBar.classList.remove('hidden');
                 if (btnUpload) btnUpload.style.display = 'none';
+                // 先顯示已讀過的雲端資料，再向伺服器更新
+                populateCloudHistoryDeviceSelect();
+                renderGlobalHistoryList(currentHistoryFilter);
                 refreshCloudHistoryData();
             }
             updateHistorySelectedCount();
@@ -6223,7 +6328,7 @@
         }
 
         function refreshCloudHistoryData() {
-            if (!currentUser || !socket || !socket.connected) return;
+            if (!currentUser) return;
             fetchCloudData((data) => {
                 cachedCloudData = normalizeCloudData(data);
                 populateCloudHistoryDeviceSelect();
@@ -6271,7 +6376,7 @@
         // 依目前來源 (local / cloud) 取得歷史紀錄列表
 
         // ========================================================
-        // 操作日誌記錄系統 (記錄初始設定、變更設定與所有操作時間)
+        // 使用紀錄記錄系統 (記錄初始設定、變更設定與所有操作時間)
         // ========================================================
         function logUserActivity(action, detail) {
             try {
@@ -6329,6 +6434,21 @@
         function getCombinedHistoryList(modeFilter = 'all') {
             let combined = [];
 
+            // 使用紀錄不是作答成績，只在該分頁顯示，不混入「全部」
+            if (modeFilter === 'log') {
+                const toLog = (h, idx, dev) => ({ ...h, mode: 'log', modeName: '使用紀錄', originalIndex: idx, ...(dev ? { cloudDevice: dev } : {}) });
+                if (currentHistorySource === 'local') {
+                    combined = JSON.parse(localStorage.getItem('activityLogs') || '[]').map((h, idx) => toLog(h, idx));
+                } else {
+                    const devices = normalizeCloudData(cachedCloudData).devices;
+                    const sel = document.getElementById('cloudHistoryDeviceSelect')?.value || '__ALL__';
+                    Object.keys(devices).filter(d => devices[d] && (sel === '__ALL__' || sel === d)).forEach(d => {
+                        (devices[d].activityLogs || []).forEach((h, idx) => combined.push(toLog(h, idx, d)));
+                    });
+                }
+                return combined.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+            }
+
             if (currentHistorySource === 'local') {
                 const pHist = JSON.parse(localStorage.getItem('practiceHistory') || '[]').map((h, idx) => ({ ...h, mode: 'practice', modeName: '練習模式', originalIndex: idx }));
                 const sHist = JSON.parse(localStorage.getItem('spellHistory') || '[]').map((h, idx) => ({ ...h, mode: 'spell', modeName: '填空遊戲', originalIndex: idx }));
@@ -6362,12 +6482,18 @@
 
             const combined = getCombinedHistoryList(modeFilter);
 
+            const logIntro = modeFilter === 'log' ? '<div style="background: #263238; color: #cfd8dc; border-radius: 8px; padding: 9px 12px; margin-bottom: 10px; font-size: 13px;">這裡記下你在這個網頁做過的操作，例如開始測驗、改音量、上傳雲端。它不是成績，清空也不影響作答紀錄。</div>' : '';
+
+            if (combined.length === 0 && modeFilter === 'log') {
+                container.innerHTML = logIntro + '<div style="color: #888; text-align: center; padding: 40px 10px; font-size: 14px;">目前沒有使用紀錄。</div>';
+                return;
+            }
             if (combined.length === 0) {
                 container.innerHTML = `<div style="color: #888; text-align: center; padding: 40px 10px; font-size: 14px;">${currentHistorySource === 'cloud' ? '此雲端裝置尚無作答紀錄。' : '本地尚無作答紀錄。'}</div>`;
                 return;
             }
 
-            let html = '';
+            let html = logIntro;
             combined.forEach(item => {
                 if (item.mode === 'log') {
                     let itemId = item.id || `hist_log_${item.originalIndex}_${item.cloudDevice || 'local'}`;
@@ -6378,7 +6504,7 @@
                                 <input type="checkbox" class="history-record-chk" data-id="${itemId}" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); updateHistorySelectedState('${itemId}', this.checked);" style="transform: scale(1.2); cursor: pointer; flex-shrink: 0;">
                                 <div>
                                     <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 3px; flex-wrap: wrap;">
-                                        <span style="background: #546e7a; color: white; padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: bold;">${escapeHtml(item.action || '操作日誌')}</span>
+                                        <span style="background: #546e7a; color: white; padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: bold;">${escapeHtml(item.action || '使用紀錄')}</span>
                                         ${item.cloudDevice ? `<span style="background: #37474f; color: #80deea; padding: 2px 7px; border-radius: 4px; font-size: 11px;">${escapeHtml(item.cloudDevice)}</span>` : ''}
                                         <span style="color: #90caf9; font-size: 0.88em; font-weight: bold;">${escapeHtml(item.date || '')}</span>
                                     </div>
@@ -6455,11 +6581,11 @@
 
         // 上傳目前選取或全部本地紀錄至「本裝置雲端」
         function uploadLocalHistoryToCloud() {
-            if (!currentUser || !socket || !socket.connected) {
-                showCustomAlert('請先登入帳號！');
+            if (!currentUser) {
+                alertLoginRequired('請先登入帳號！');
                 return;
             }
-            const allLocal = getCombinedHistoryList('all');
+            const allLocal = getCombinedHistoryList(currentHistoryFilter === 'log' ? 'log' : 'all');
             let target = allLocal;
             if (selectedHistoryIds.size > 0) {
                 target = allLocal.filter(item => selectedHistoryIds.has(item.id || `hist_${item.mode}_${item.originalIndex}_local`));
@@ -6480,7 +6606,7 @@
                     const arr = cloudData.devices[devName][key];
                     const cleanItem = JSON.parse(JSON.stringify(item));
                     delete cleanItem.mode; delete cleanItem.modeName; delete cleanItem.originalIndex;
-                    if (!arr.some(x => (x.id && cleanItem.id && x.id === cleanItem.id) || (x.date === cleanItem.date && x.score === cleanItem.score))) {
+                    if (!arr.some(x => (x.id && cleanItem.id && x.id === cleanItem.id) || (item.mode !== 'log' && x.date === cleanItem.date && x.score === cleanItem.score))) {
                         arr.push(cleanItem);
                         added++;
                     }
@@ -6490,7 +6616,7 @@
                 socket.emit('saveAppData', { appId: getUserAppId(), data: cloudData });
                 cachedCloudData = cloudData;
                 updateDataManagementUI();
-                showCustomAlert(`已將 ${added} 筆作答紀錄上傳至雲端裝置「${devName}」！`);
+                showCustomAlert(`已將 ${added} 筆紀錄上傳至雲端裝置「${devName}」！`);
             });
         }
 
@@ -6573,7 +6699,7 @@
                 targetList.forEach((item, idx) => {
                     lines.push('----------------------------------------------------------------');
                     if (item.mode === 'log') {
-                        lines.push(`【日誌 #${idx + 1}】 [${item.action || '操作日誌'}] ${item.cloudDevice ? '(裝置: ' + item.cloudDevice + ')' : ''}`);
+                        lines.push(`【日誌 #${idx + 1}】 [${item.action || '使用紀錄'}] ${item.cloudDevice ? '(裝置: ' + item.cloudDevice + ')' : ''}`);
                         lines.push(`時間：${item.date}`);
                         lines.push(`內容：${item.detail}`);
                         lines.push('');
@@ -6630,6 +6756,17 @@
         }
 
         function clearCurrentViewHistoryConfirm() {
+            const logOnly = currentHistoryFilter === 'log';
+            if (logOnly && currentHistorySource === 'local') {
+                showCustomConfirm('確定要清空本機的使用紀錄嗎？(作答成績會保留)', function() {
+                    localStorage.removeItem('activityLogs');
+                    selectedHistoryIds.clear();
+                    renderGlobalHistoryList('log');
+                    updateHistorySelectedCount();
+                    showCustomToast('已清空本機的使用紀錄');
+                });
+                return;
+            }
             if (currentHistorySource === 'local') {
                 showCustomConfirm('確定要清空所有【本地】作答紀錄嗎？(不影響雲端紀錄)', function() {
                     localStorage.removeItem('practiceHistory');
@@ -6651,13 +6788,15 @@
                     showCustomAlert('請先在上方「雲端裝置」選單指定單一裝置，再執行清空該裝置紀錄！');
                     return;
                 }
-                showCustomConfirm(`確定要清空雲端裝置「${selDev}」的所有作答紀錄嗎？(該裝置的雲端單字會保留)`, function() {
+                showCustomConfirm(logOnly ? `確定要清空雲端裝置「${selDev}」的使用紀錄嗎？(作答成績會保留)` : `確定要清空雲端裝置「${selDev}」的所有作答紀錄嗎？(該裝置的雲端單字會保留)`, function() {
                     fetchCloudData((cloudRaw) => {
                         let cloudData = normalizeCloudData(cloudRaw);
                         if (cloudData.devices[selDev]) {
-                            cloudData.devices[selDev].practiceHistory = [];
-                            cloudData.devices[selDev].spellHistory = [];
-                            cloudData.devices[selDev].examHistory = [];
+                            if (!logOnly) {
+                                cloudData.devices[selDev].practiceHistory = [];
+                                cloudData.devices[selDev].spellHistory = [];
+                                cloudData.devices[selDev].examHistory = [];
+                            }
                             cloudData.devices[selDev].activityLogs = [];
                             cloudData.devices[selDev].updatedAt = Date.now();
                             socket.emit('saveAppData', { appId: getUserAppId(), data: cloudData });
@@ -6667,7 +6806,7 @@
                             renderGlobalHistoryList(currentHistoryFilter);
                             updateHistorySelectedCount();
                             updateDataManagementUI();
-                            showCustomToast(`已清空裝置「${selDev}」的雲端作答紀錄`);
+                            showCustomToast(`已清空裝置「${selDev}」的雲端${logOnly ? '使用' : '作答'}紀錄`);
                         }
                     });
                 });
@@ -6678,7 +6817,7 @@
     <!-- 右下角浮動列：版本號與回報問題按鈕 -->
     <div id="floatCorner" style="position: fixed; bottom: 14px; right: 16px; z-index: 9999; display: flex; align-items: center; gap: 8px;">
         <div id="versionBadge" style="background: rgba(30, 39, 46, 0.92); color: #80deea; border: 1px solid #00acc1; padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: bold; box-shadow: 0 2px 8px rgba(0,0,0,0.4); user-select: none;">
-            版本 47
+            版本 48
         </div>
         <div id="floatReportBtn" onclick="window.location.href = getLoginHubUrl('reportIssue')" style="background: #e53935; color: white; padding: 8px 16px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); cursor: pointer; font-weight: bold; display: flex; align-items: center; gap: 5px; font-size: 13.5px; user-select: none; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
             <span class="material-symbols-outlined" style="font-size: 17px;">help_outline</span> 回報問題
