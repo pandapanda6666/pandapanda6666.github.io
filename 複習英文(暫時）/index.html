@@ -6,7 +6,7 @@
     <script>
         const _urlParams = new URLSearchParams(window.location.search);
         const _v = _urlParams.get('v') || _urlParams.get('version');
-        const CURRENT_VERSIONS = ['46', '47', '48']; // 目前版本就是這一頁；版本 46、47 沒有備份，也留在這一頁
+        const CURRENT_VERSIONS = ['46', '47', '48', '49']; // 目前版本就是這一頁；版本 46 至 48 沒有備份，也留在這一頁
         if (_v && !CURRENT_VERSIONS.includes(_v)) {
             if (window.location.href.includes('【備份】')) {
                 // If already in a backup (e.g. 複習英文(暫時）/【備份】/版本26/【檔案】/index.html)
@@ -1259,7 +1259,7 @@
             <span class="material-symbols-outlined" style="vertical-align: middle; font-size: 18px;">history</span> 歷史版本：
             <select onchange="if(this.value) window.location.href='?v='+this.value" style="padding: 4px 8px; border-radius: 5px; background: #34495e; color: white; border: 1px solid #7f8c8d; font-size: 13px;">
                 <option value="">選擇版本...</option>
-                <option value="48">版本 48 (最新)</option>
+                <option value="49">版本 49 (最新)</option>
                 <option value="45">版本 45</option>
                 <option value="44">版本 44</option>
                 <option value="43">版本 43</option>
@@ -1475,7 +1475,7 @@
                     <div class="card-inner">
                         <div class="card-front question-bar-front">
                             <span class="word" id="cardWord"></span>
-                            <button class="speak-btn-bar" onclick="event.stopPropagation(); if(!isPracticeLocked) speakWordObj(practiceWords[currentIndex])" title="聽發音"><span class="material-symbols-outlined">volume_up</span></button>
+                            <button class="speak-btn-bar" onclick="event.stopPropagation(); if(!isPracticeLocked) speakEnglishOnly(practiceWords[currentIndex])" title="聽發音"><span class="material-symbols-outlined">volume_up</span></button>
                         </div>
                         <div class="card-back question-bar-back">
                             <!-- 翻面顯示正確中文解答 -->
@@ -2197,13 +2197,36 @@
             _cancelSpeech();
         }
 
+        // 整理要唸的中文：去掉「（複數為 geese）」這類註解，其他標點改成停頓
+        function cleanZhSpeech(text) {
+            return String(text || '')
+                .replace(/[（(]([^（）()]*)[）)]/g, (m, x) => /[A-Za-z＝=]|複數|單複|稱謂/.test(x) ? '' : x)
+                .replace(/[·…⋯.,，。!！?？;；:：、()（）~～\/]+/g, '，')
+                .replace(/^[，\s]+|[，\s]+$/g, '');
+        }
+
+        // 內建單字有預先錄好的中文音檔 (放慢、音量與英文一致)；意思或詞性被改過就不用，改由瀏覽器唸
+        let _zhAudioMap = null;
+        function getZhAudioUrl(wordObj) {
+            if (!wordObj.audio || typeof naniData === 'undefined') return '';
+            if (!_zhAudioMap) {
+                _zhAudioMap = new Map();
+                Object.values(naniData).flat().forEach(w => {
+                    if (w.audio) _zhAudioMap.set(w.audio, `${w.translation}|${w.pos}`);
+                });
+            }
+            return _zhAudioMap.get(wordObj.audio) === `${wordObj.translation}|${wordObj.pos}`
+                ? wordObj.audio.replace(/^audio\//, 'audio/zh/') : '';
+        }
+
         // 語音合成片段：沒有開始就重試一次，保證最後一定會呼叫 done
         function _playSpeechPart(token, text, lang, done) {
-            const safeText = String(text || '').replace(/[.,，。!！?？;；:：、()（）]/g, ' ').trim();
+            const isZh = (lang === 'zh-TW' || lang === 'zh');
+            // 中文保留逗號，唸的時候才會停頓
+            const safeText = isZh ? cleanZhSpeech(text) : String(text || '').replace(/[.,，。!！?？;；:：、()（）]/g, ' ').trim();
             if (!safeText || getEffectiveVolume() <= 0 || !('speechSynthesis' in window)) { done(); return; }
 
             const ss = window.speechSynthesis;
-            const isZh = (lang === 'zh-TW' || lang === 'zh');
             let ended = false;
             const end = () => {
                 if (ended || token !== _audioToken) return;
@@ -2217,7 +2240,7 @@
                 try {
                     const u = new SpeechSynthesisUtterance(safeText);
                     u.lang = isZh ? 'zh-TW' : 'en-US';
-                    u.rate = isZh ? 1.0 : 0.95;
+                    u.rate = isZh ? 0.75 : 0.95;
                     u.volume = getEffectiveVolume();
                     const voices = ss.getVoices() || [];
                     const voice = isZh
@@ -2254,7 +2277,7 @@
         }
 
         // MP3 片段：載入失敗或過久才改用語音合成；已開始播放就等它播完
-        function _playMp3Part(token, url, fallbackWord, done) {
+        function _playMp3Part(token, url, fallbackWord, done, fallbackLang = 'en-US') {
             if (getEffectiveVolume() <= 0) { done(); return; }
             let settled = false;
             const settle = (next) => {
@@ -2267,7 +2290,7 @@
             };
             const finish = () => settle(done);
             const fallback = () => settle(() => {
-                if (fallbackWord) _playSpeechPart(token, fallbackWord, 'en-US', done);
+                if (fallbackWord) _playSpeechPart(token, fallbackWord, fallbackLang, done);
                 else done();
             });
             let endTimer = null;
@@ -2325,7 +2348,11 @@
             const p = posMap[wordObj.pos] || (wordObj.pos && wordObj.pos !== 'other' ? wordObj.pos : '');
             forceStopAudio();
             const token = _audioToken;
-            _playSpeechPart(token, `${wordObj.translation}，${p}`, 'zh-TW', () => speakEnglishOnly(wordObj, onEndedCallback, token));
+            const zhText = `${wordObj.translation}，${p}`;
+            const zhUrl = getZhAudioUrl(wordObj);
+            const thenEnglish = () => speakEnglishOnly(wordObj, onEndedCallback, token);
+            if (zhUrl) _playMp3Part(token, zhUrl, zhText, thenEnglish, 'zh-TW');
+            else _playSpeechPart(token, zhText, 'zh-TW', thenEnglish);
         }
 
         function speakText(text, onEndedCallback = null) {
@@ -3034,7 +3061,7 @@
 
             if (document.getElementById('autoSpeakFlashcard').checked && 
                 !document.getElementById('view-practice').classList.contains('hidden')) {
-                speakText(item.word);
+                speakEnglishOnly(item); // 中文就是答案，作答前只唸英文
             }
             
             startPracticeTimer();
@@ -3854,7 +3881,7 @@
 
             const exportPayload = {
                 appName: '英文單字閃卡',
-                version: '48',
+                version: '49',
                 exportTime: now.toISOString(),
                 words: words,
                 customWordDecks: customWordDecks,
@@ -6817,7 +6844,7 @@
     <!-- 右下角浮動列：版本號與回報問題按鈕 -->
     <div id="floatCorner" style="position: fixed; bottom: 14px; right: 16px; z-index: 9999; display: flex; align-items: center; gap: 8px;">
         <div id="versionBadge" style="background: rgba(30, 39, 46, 0.92); color: #80deea; border: 1px solid #00acc1; padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: bold; box-shadow: 0 2px 8px rgba(0,0,0,0.4); user-select: none;">
-            版本 48
+            版本 49
         </div>
         <div id="floatReportBtn" onclick="window.location.href = getLoginHubUrl('reportIssue')" style="background: #e53935; color: white; padding: 8px 16px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); cursor: pointer; font-weight: bold; display: flex; align-items: center; gap: 5px; font-size: 13.5px; user-select: none; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
             <span class="material-symbols-outlined" style="font-size: 17px;">help_outline</span> 回報問題
