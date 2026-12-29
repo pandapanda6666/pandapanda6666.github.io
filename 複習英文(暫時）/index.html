@@ -6,8 +6,8 @@
     <script>
         const _urlParams = new URLSearchParams(window.location.search);
         const _v = _urlParams.get('v') || _urlParams.get('version');
-        const CURRENT_VERSION = '46'; // 目前版本就是這一頁，不需跳轉到備份
-        if (_v && _v !== CURRENT_VERSION) {
+        const CURRENT_VERSIONS = ['46', '47']; // 目前版本就是這一頁；版本 46 沒有備份，也留在這一頁
+        if (_v && !CURRENT_VERSIONS.includes(_v)) {
             if (window.location.href.includes('【備份】')) {
                 // If already in a backup (e.g. 複習英文(暫時）/【備份】/版本26/【檔案】/index.html)
                 // Go up 2 levels (to 【備份】) then into the target version
@@ -1004,6 +1004,18 @@
         .share-record-btn { background: #6a1b9a; color: #fff; border: none; border-radius: 20px; padding: 10px 24px; font-size: 1.1em; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
         .share-record-btn:hover { background: #8e24aa; }
 
+        /* ===== 版本 47：模擬考題數與計分設定 ===== */
+        #examSettingsPanel { background: #2a2a2a; border: 1px solid #444; border-radius: 12px; padding: 8px 15px 12px; max-width: 520px; margin: 15px auto; text-align: left; box-sizing: border-box; }
+        .exam-set-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #383838; }
+        .exam-set-label { flex: 0 0 72px; font-weight: bold; color: #ffb74d; }
+        .exam-set-body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+        .exam-set-body label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+        .exam-set-body input, .exam-set-body select { margin: 0; }
+        .exam-set-body input[type="number"] { width: 72px; font-size: 16px; padding: 6px 8px; box-sizing: border-box; }
+        .exam-set-body input[type="radio"] { accent-color: #00acc1; width: 18px; height: 18px; flex-shrink: 0; }
+        #examSettingsSummary { margin-top: 10px; color: #80deea; font-weight: bold; line-height: 1.6; }
+        .exam-q-points { font-size: 0.8em; color: #ffb74d; white-space: nowrap; }
+
         @media (max-width: 600px) {
             h1 { font-size: 1.25em !important; padding: 6px 48px; }
             .tabs { flex-wrap: nowrap !important; gap: 3px; }
@@ -1247,7 +1259,7 @@
             <span class="material-symbols-outlined" style="vertical-align: middle; font-size: 18px;">history</span> 歷史版本：
             <select onchange="if(this.value) window.location.href='?v='+this.value" style="padding: 4px 8px; border-radius: 5px; background: #34495e; color: white; border: 1px solid #7f8c8d; font-size: 13px;">
                 <option value="">選擇版本...</option>
-                <option value="46">版本 46 (最新)</option>
+                <option value="47">版本 47 (最新)</option>
                 <option value="45">版本 45</option>
                 <option value="44">版本 44</option>
                 <option value="43">版本 43</option>
@@ -1636,14 +1648,58 @@
                 • <strong>有總時間限制</strong>，時間倒數結束將自動交卷！
             </div>
 
-            <!-- 設定題數 -->
-            <div style="margin: 20px auto; max-width: 420px; display: flex; justify-content: center; align-items: center; gap: 10px;">
-                <label style="font-weight: bold; color: #e0e0e0; font-size: 1.1em;">測驗題數：</label>
-                <select id="examQuestionCountSelect" style="padding: 8px 15px; font-size: 1em; border-radius: 8px; background: #333; color: white; border: 1px solid #666;">
-                    <option value="random">隨機抽選 (10 題或 15 題)</option>
-                    <option value="10">固定 10 題 (限時 6 分鐘)</option>
-                    <option value="15">固定 15 題 (限時 9 分鐘)</option>
-                </select>
+            <!-- 題數與計分設定 -->
+            <div id="examSettingsPanel" onchange="onExamSettingsChanged()">
+                <div class="exam-set-row">
+                    <span class="exam-set-label">測驗題數</span>
+                    <div class="exam-set-body">
+                        <select id="examQuestionCountSelect">
+                            <option value="random">隨機 (10 或 15 題)</option>
+                            <option value="10">10 題</option>
+                            <option value="15">15 題</option>
+                            <option value="all">全部單字</option>
+                            <option value="custom">自訂題數</option>
+                        </select>
+                        <label id="examCustomCountBox"><input type="number" id="examCustomCount" min="1" max="999" step="1" inputmode="numeric"> 題</label>
+                    </div>
+                </div>
+                <div class="exam-set-row">
+                    <span class="exam-set-label">計分項目</span>
+                    <div class="exam-set-body">
+                        <label><input type="checkbox" id="examItem_word">英文</label>
+                        <label><input type="checkbox" id="examItem_pos">詞性</label>
+                        <label><input type="checkbox" id="examItem_trans">中文</label>
+                    </div>
+                </div>
+                <div class="exam-set-row">
+                    <span class="exam-set-label">給分條件</span>
+                    <div class="exam-set-body">
+                        <label><input type="radio" name="examRule" value="each">每項分開給分</label>
+                        <label><input type="radio" name="examRule" value="all">計分項目全對才給分</label>
+                    </div>
+                </div>
+                <div class="exam-set-row">
+                    <span class="exam-set-label">配分方式</span>
+                    <div class="exam-set-body">
+                        <label><input type="radio" name="examPoints" value="100">滿分固定 100 分</label>
+                        <label><input type="radio" name="examPoints" value="custom">自訂配分 (滿分可超過 100)</label>
+                    </div>
+                </div>
+                <div class="exam-set-row" id="examPerQuestionRow">
+                    <span class="exam-set-label">每題分數</span>
+                    <div class="exam-set-body">
+                        <label>一題 <input type="number" id="examPts_question" min="0" max="1000" step="0.5" inputmode="decimal"> 分</label>
+                    </div>
+                </div>
+                <div class="exam-set-row" id="examPerItemRow">
+                    <span class="exam-set-label">每項分數</span>
+                    <div class="exam-set-body">
+                        <label id="examPtsBox_word">英文 <input type="number" id="examPts_word" min="0" max="1000" step="0.5" inputmode="decimal"> 分</label>
+                        <label id="examPtsBox_pos">詞性 <input type="number" id="examPts_pos" min="0" max="1000" step="0.5" inputmode="decimal"> 分</label>
+                        <label id="examPtsBox_trans">中文 <input type="number" id="examPts_trans" min="0" max="1000" step="0.5" inputmode="decimal"> 分</label>
+                    </div>
+                </div>
+                <div id="examSettingsSummary"></div>
             </div>
 
             <button onclick="startExamGame()" style="background-color: #2196F3; font-size: 1.5em; padding: 15px 40px; border-radius: 30px; margin-top: 10px; font-weight: bold; color: white; border: none; cursor: pointer; box-shadow: 0 4px 10px rgba(33,150,243,0.4);">
@@ -1753,7 +1809,8 @@
         <div id="examResultScreen" class="hidden">
             <h2 style="color: #ffb74d;"><span class="material-symbols-outlined">emoji_events</span> 模擬考測驗結束！</h2>
             <div style="background: #222; border-radius: 15px; padding: 20px; max-width: 500px; margin: 20px auto; border: 2px solid #555;">
-                <div style="font-size: 1.2em; color: #aaa;">測驗總分 (滿分 100 分，加分制)</div>
+                <div id="examScoreRule" style="font-size: 1.2em; color: #aaa;">測驗總分 (滿分 100 分)</div>
+                <div id="examScoreRuleDetail" style="font-size: 0.95em; color: #80deea;"></div>
                 <div id="examScoreDisplay" style="font-size: 3.5em; font-weight: bold; color: #f48fb1; margin: 5px 0;">100</div>
                 <div id="examTimeCostDisplay" style="color: #64b5f6; font-size: 1.1em;">作答時間：0 分 0 秒</div>
             </div>
@@ -3797,7 +3854,7 @@
 
             const exportPayload = {
                 appName: '英文單字閃卡',
-                version: '46',
+                version: '47',
                 exportTime: now.toISOString(),
                 words: words,
                 customWordDecks: customWordDecks,
@@ -3809,7 +3866,8 @@
                     speechPitch: document.getElementById('speechPitch') ? document.getElementById('speechPitch').value : 1,
                     speakMode: document.getElementById('speakMode') ? document.getElementById('speakMode').value : 'en',
                     autoNextCard: document.getElementById('autoNextCard') ? document.getElementById('autoNextCard').checked : true,
-                    autoNextWorks: true
+                    autoNextWorks: true,
+                    exam: getExamSettings()
                 }
             };
 
@@ -3906,6 +3964,10 @@
                             document.getElementById('autoNextCard').checked = data.settings.autoNextCard;
                         }
                         savePlaybackPrefs();
+                        if (data.settings.exam) {
+                            localStorage.setItem(EXAM_SETTINGS_KEY, JSON.stringify(normalizeExamSettings(data.settings.exam)));
+                            renderExamSettings();
+                        }
                     }
                     updateWordList();
                     updateCustomDeckSelect();
@@ -4156,7 +4218,8 @@
                     speechPitch: document.getElementById('speechPitch') ? document.getElementById('speechPitch').value : 1,
                     speakMode: document.getElementById('speakMode') ? document.getElementById('speakMode').value : 'en',
                     autoNextCard: document.getElementById('autoNextCard') ? document.getElementById('autoNextCard').checked : true,
-                    autoNextWorks: true
+                    autoNextWorks: true,
+                    exam: getExamSettings()
                 },
                 updatedAt: Date.now()
             };
@@ -4787,6 +4850,140 @@
         setTimeout(updateDataManagementUI, 50);
 
         // ------------------ 模擬考模式邏輯 (加分制、防卡死、行動裝置虛擬鍵盤) ------------------
+        // ------------------ 模擬考題數與計分設定 ------------------
+        const EXAM_ITEMS = [['word', '英文'], ['pos', '詞性'], ['trans', '中文']];
+        const EXAM_SETTINGS_KEY = 'panda_review_exam_settings';
+
+        function _clampNumber(v, min, max, fallback) {
+            const n = Number(v);
+            return (v === '' || v === null || v === undefined || !isFinite(n)) ? fallback : Math.max(min, Math.min(max, n));
+        }
+        function _round2(n) { return Math.round(n * 100) / 100; }
+
+        // 計分規則一律整理成固定格式 (設定檔與分享連結的內容可能不完整或被改過)
+        function normalizeExamScoring(s) {
+            s = (s && typeof s === 'object') ? s : {};
+            const src = (s.items && typeof s.items === 'object') ? s.items : {};
+            const pts = (s.pts && typeof s.pts === 'object') ? s.pts : {};
+            const items = {}, points = {};
+            EXAM_ITEMS.forEach(([k]) => { items[k] = src[k] !== false; points[k] = _round2(_clampNumber(pts[k], 0, 1000, k === 'word' ? 4 : 3)); });
+            if (!EXAM_ITEMS.some(([k]) => items[k])) EXAM_ITEMS.forEach(([k]) => { items[k] = true; });
+            return {
+                items, rule: s.rule === 'all' ? 'all' : 'each', points: s.points === 'custom' ? 'custom' : '100',
+                perQuestion: _round2(_clampNumber(s.perQuestion, 0, 1000, 10)), pts: points
+            };
+        }
+
+        function normalizeExamSettings(s) {
+            s = (s && typeof s === 'object') ? s : {};
+            return {
+                count: ['random', '10', '15', 'all', 'custom'].includes(s.count) ? s.count : 'random',
+                customCount: Math.floor(_clampNumber(s.customCount, 1, 999, 20)),
+                scoring: normalizeExamScoring(s.scoring)
+            };
+        }
+
+        function getExamSettings() {
+            try { return normalizeExamSettings(JSON.parse(localStorage.getItem(EXAM_SETTINGS_KEY) || '{}')); }
+            catch (e) { return normalizeExamSettings({}); }
+        }
+
+        function examMaxPerQuestion(sc) {
+            if (sc.points !== 'custom') return 1;
+            return sc.rule === 'all' ? sc.perQuestion : EXAM_ITEMS.reduce((sum, [k]) => sum + (sc.items[k] ? sc.pts[k] : 0), 0);
+        }
+
+        // 單題得分；「滿分 100」時回傳 0~1 的得分比例
+        function examQuestionPoints(sc, r) {
+            const right = { word: !!r.isWordRight, pos: !!r.isPosRight, trans: !!r.isTransRight };
+            const used = EXAM_ITEMS.map(([k]) => k).filter(k => sc.items[k]);
+            if (sc.rule === 'all') return used.every(k => right[k]) ? examMaxPerQuestion(sc) : 0;
+            if (sc.points === 'custom') return used.reduce((sum, k) => sum + (right[k] ? sc.pts[k] : 0), 0);
+            return used.filter(k => right[k]).length / used.length;
+        }
+
+        function calcExamScore(sc, record) {
+            const got = record.reduce((sum, r) => sum + examQuestionPoints(sc, r), 0);
+            if (sc.points === 'custom') return { score: _round2(got), maxScore: _round2(examMaxPerQuestion(sc) * record.length) };
+            return { score: record.length ? Math.round(got / record.length * 100) : 0, maxScore: 100 };
+        }
+
+        function describeExamScoring(sc) {
+            const used = EXAM_ITEMS.filter(([k]) => sc.items[k]);
+            const names = used.map(([, n]) => n).join('、');
+            if (sc.rule === 'all') {
+                const cond = used.length > 1 ? `${names}全對才給分` : `${names}答對才給分`;
+                return sc.points === 'custom' ? `${cond}，一題 ${sc.perQuestion} 分` : cond;
+            }
+            if (sc.points === 'custom') return '每項分開給分：' + used.map(([k, n]) => `${n} ${sc.pts[k]} 分`).join('、');
+            return `${names}${used.length > 1 ? '分開給分' : '答對給分'}`;
+        }
+
+        // 舊紀錄沒有滿分欄位，一律視為 100 分
+        function recordMaxScore(h) { const m = Number(h && h.maxScore); return m > 0 ? m : 100; }
+        function recordScoreColor(h) {
+            const pct = (Number(h.score) || 0) / recordMaxScore(h) * 100;
+            return pct >= 80 ? '#4CAF50' : (pct >= 60 ? '#ffb74d' : '#f44336');
+        }
+        function recordScoreText(h) {
+            const score = Number(h.score) || 0, max = recordMaxScore(h);
+            return max === 100 ? `${score} 分` : `${score} / ${max} 分`;
+        }
+        function examPointsTag(sc, r) {
+            return sc && sc.points === 'custom' ? `<div class="exam-q-points">+${_round2(examQuestionPoints(sc, r))} 分</div>` : '';
+        }
+
+        function onExamSettingsChanged() {
+            const el = id => document.getElementById(id);
+            const old = getExamSettings();
+            const items = {}, pts = {};
+            EXAM_ITEMS.forEach(([k]) => { items[k] = el('examItem_' + k).checked; pts[k] = _clampNumber(el('examPts_' + k).value, 0, 1000, old.scoring.pts[k]); });
+            if (!EXAM_ITEMS.some(([k]) => items[k])) {
+                Object.assign(items, old.scoring.items);
+                showCustomToast('至少要選一個計分項目');
+            }
+            const picked = name => document.querySelector(`input[name="${name}"]:checked`).value;
+            localStorage.setItem(EXAM_SETTINGS_KEY, JSON.stringify(normalizeExamSettings({
+                count: el('examQuestionCountSelect').value,
+                customCount: _clampNumber(el('examCustomCount').value, 1, 999, old.customCount),
+                scoring: { items, rule: picked('examRule'), points: picked('examPoints'), perQuestion: _clampNumber(el('examPts_question').value, 0, 1000, old.scoring.perQuestion), pts }
+            })));
+            renderExamSettings();
+        }
+
+        function renderExamSettings() {
+            const el = id => document.getElementById(id);
+            const s = getExamSettings(), sc = s.scoring;
+            el('examQuestionCountSelect').value = s.count;
+            el('examCustomCount').value = s.customCount;
+            el('examCustomCountBox').classList.toggle('hidden', s.count !== 'custom');
+            EXAM_ITEMS.forEach(([k]) => {
+                el('examItem_' + k).checked = sc.items[k];
+                el('examPts_' + k).value = sc.pts[k];
+                el('examPtsBox_' + k).classList.toggle('hidden', !sc.items[k]);
+            });
+            el('examPts_question').value = sc.perQuestion;
+            document.querySelector(`input[name="examRule"][value="${sc.rule}"]`).checked = true;
+            document.querySelector(`input[name="examPoints"][value="${sc.points}"]`).checked = true;
+            el('examPerQuestionRow').classList.toggle('hidden', !(sc.points === 'custom' && sc.rule === 'all'));
+            el('examPerItemRow').classList.toggle('hidden', !(sc.points === 'custom' && sc.rule === 'each'));
+
+            const wanted = s.count === 'random' ? [10, 15] : [s.count === 'all' ? words.length : (s.count === 'custom' ? s.customCount : Number(s.count))];
+            const counts = [...new Set(wanted.map(n => Math.min(n, words.length)))];
+            const text = counts.map(n => `${n} 題，限時 ${formatExamLimit(n)}，滿分 ${sc.points === 'custom' ? _round2(examMaxPerQuestion(sc) * n) : 100} 分`).join('；或 ');
+            const short = s.count !== 'random' && wanted[0] > words.length ? `（單字庫只有 ${words.length} 個單字）` : '';
+            el('examSettingsSummary').textContent = `${text}${short}。${describeExamScoring(sc)}。`;
+        }
+
+        // 每題 36 秒，至少 2 分鐘
+        function examTimeLimit(n) { return Math.max(120, n * 36); }
+        function formatExamLimit(n) {
+            const t = examTimeLimit(n);
+            return `${Math.floor(t / 60)} 分${t % 60 ? ` ${t % 60} 秒` : '鐘'}`;
+        }
+
+        let currentExamScoring = null; // 開考時固定，考試中不受設定變動影響
+
         let examQuestions = [];
         let examAudioIndex = 0;
         let isExamAudioPaused = false;
@@ -4827,6 +5024,7 @@
                 if (startScreen) startScreen.classList.remove('hidden');
                 const totalAvail = document.getElementById('examTotalAvailable');
                 if (totalAvail) totalAvail.textContent = words.length;
+                renderExamSettings();
             }
 
             renderExamHistory();
@@ -4846,24 +5044,21 @@
                 return;
             }
 
-            // 決定題數 (10題 或 15題 或 隨機)
-            const selVal = document.getElementById('examQuestionCountSelect').value;
-            let targetCount = 10;
-            if (selVal === 'random') {
-                targetCount = Math.random() < 0.5 ? 10 : 15;
-            } else {
-                targetCount = parseInt(selVal) || 10;
-            }
+            // 依設定決定題數與計分規則
+            const examSettings = getExamSettings();
+            currentExamScoring = examSettings.scoring;
+            let targetCount;
+            if (examSettings.count === 'random') targetCount = Math.random() < 0.5 ? 10 : 15;
+            else if (examSettings.count === 'all') targetCount = words.length;
+            else if (examSettings.count === 'custom') targetCount = examSettings.customCount;
+            else targetCount = Number(examSettings.count);
             targetCount = Math.min(targetCount, words.length);
 
             // 隨機抽題並洗牌
             let shuffled = [...words].sort(() => 0.5 - Math.random());
             examQuestions = shuffled.slice(0, targetCount);
 
-            // 計算總限時 (每題預留 35~36 秒充裕時間)
-            if (targetCount === 10) examTotalSeconds = 360;
-            else if (targetCount === 15) examTotalSeconds = 540;
-            else examTotalSeconds = Math.max(120, targetCount * 35);
+            examTotalSeconds = examTimeLimit(targetCount);
 
             examRemainingSeconds = examTotalSeconds;
             examStartTime = Date.now();
@@ -4918,7 +5113,7 @@
                     <div style="display: flex; gap: 12px; width: 100%; flex-wrap: wrap;">
                         <div style="flex: 2; min-width: 140px; position: relative;">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
-                                <label style="font-size: 0.85em; color: #bbb; text-align: left;">英文單字：</label>
+                                <label style="font-size: 0.85em; color: #bbb; text-align: left;">英文單字${currentExamScoring.items.word ? '' : '（不計分）'}：</label>
                                 <button type="button" onclick="openExamVkFor(${idx})" style="background: none; border: none; color: #ffb74d; cursor: pointer; padding: 0; font-size: 0.8em; display: inline-flex; align-items: center; gap: 2px;">
                                     <span class="material-symbols-outlined" style="font-size: 16px;">keyboard</span> 虛擬鍵盤
                                 </button>
@@ -4926,7 +5121,7 @@
                             <input type="text" lang="en" class="exam-input exam-field exam-word-input" id="examInput_word_${idx}" data-idx="${idx}" data-type="word" placeholder="${placeholderText}" ${inputModeAttr} autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="width: 100%; box-sizing: border-box; margin: 0; ime-mode: disabled;">
                         </div>
                         <div style="flex: 1.2; min-width: 100px; max-width: 145px;">
-                            <label style="display: block; font-size: 0.85em; color: #bbb; margin-bottom: 3px; text-align: left;">詞性：</label>
+                            <label style="display: block; font-size: 0.85em; color: #bbb; margin-bottom: 3px; text-align: left;">詞性${currentExamScoring.items.pos ? '' : '（不計分）'}：</label>
                             <input type="text" lang="en" inputmode="latin" class="exam-input exam-field" id="examInput_pos_${idx}" data-idx="${idx}" data-type="pos" placeholder="如 n., v." autocomplete="off" autocapitalize="none" spellcheck="false" style="width: 100%; box-sizing: border-box; margin: 0; ime-mode: disabled;">
                             <div style="margin-top: 4px; display: flex; flex-wrap: wrap; gap: 2px;">
                                 <span class="pos-chip" onclick="setExamPos(${idx}, 'n.')">n.</span>
@@ -4936,7 +5131,7 @@
                             </div>
                         </div>
                         <div style="flex: 2; min-width: 140px;">
-                            <label style="display: block; font-size: 0.85em; color: #bbb; margin-bottom: 3px; text-align: left;">中文意思：</label>
+                            <label style="display: block; font-size: 0.85em; color: #bbb; margin-bottom: 3px; text-align: left;">中文意思${currentExamScoring.items.trans ? '' : '（不計分）'}：</label>
                             <input type="text" lang="zh-TW" inputmode="text" class="exam-input exam-field exam-trans-input" id="examInput_trans_${idx}" data-idx="${idx}" data-type="trans" placeholder="例如：蘋果" autocomplete="off" autocapitalize="none" spellcheck="false" style="width: 100%; box-sizing: border-box; margin: 0; ime-mode: active;">
                         </div>
                     </div>
@@ -5000,6 +5195,7 @@
 
             // 預設聚焦第一題 (依鍵盤模式決定是否開啟虛擬鍵盤)
             setTimeout(() => {
+                if (!isExamActive) return;
                 onExamWordInputFocused(0);
                 const firstInput = document.getElementById('examInput_word_0');
                 if (firstInput && useNativeExamKeyboard) firstInput.focus();
@@ -5412,8 +5608,7 @@
             document.getElementById('examTimeCostDisplay').textContent = `作答時間：${timeSpentStr} (共 ${examQuestions.length} 題)`;
 
             // 批改與統計 (加分制)
-            let earnedPoints = 0;
-            let totalPossiblePoints = examQuestions.length * 3;
+            const scoring = currentExamScoring || normalizeExamScoring({});
             const tbody = document.querySelector('#examStatsTable tbody');
             tbody.innerHTML = '';
 
@@ -5442,10 +5637,6 @@
                 const cleanUserTrans = userTrans.replace(/[()（）]/g, '').trim();
                 const isTransRight = (cleanUserTrans !== '' && (cleanUserTrans === cleanQTrans || q.translation.includes(cleanUserTrans) || cleanUserTrans.includes(cleanQTrans)));
 
-                if (isWordRight) earnedPoints++;
-                if (isPosRight) earnedPoints++;
-                if (isTransRight) earnedPoints++;
-
                 examRecordDetails.push({
                     index: idx + 1,
                     word: q.word,
@@ -5463,25 +5654,25 @@
 
                 tbody.innerHTML += `
                     <tr>
-                        <td style="font-weight: bold; color: #90caf9;">${idx + 1}</td>
+                        <td style="font-weight: bold; color: #90caf9;">${idx + 1}${examPointsTag(scoring, { isWordRight, isPosRight, isTransRight })}</td>
                         <td>
                             <div style="color: ${isWordRight ? '#4CAF50' : '#f44336'}; font-weight: bold;">
                                 ${isWordRight ? '<span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle;">check_circle</span>' : '<span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle;">cancel</span>'}
-                                ${userWord || '<span style="color:#aaa;">(未填)</span>'}
+                                ${escapeHtml(userWord) || '<span style="color:#aaa;">(未填)</span>'}
                             </div>
                             <div style="font-size: 0.85em; color: #81d4fa;">正解: ${q.word}</div>
                         </td>
                         <td>
                             <div style="color: ${isPosRight ? '#4CAF50' : '#f44336'}; font-weight: bold;">
                                 ${isPosRight ? '<span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle;">check_circle</span>' : '<span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle;">cancel</span>'}
-                                ${userPos || '<span style="color:#aaa;">(未填)</span>'}
+                                ${escapeHtml(userPos) || '<span style="color:#aaa;">(未填)</span>'}
                             </div>
                             <div style="font-size: 0.85em; color: #81d4fa;">正解: ${q.pos && q.pos !== 'other' ? q.pos : '無'}</div>
                         </td>
                         <td>
                             <div style="color: ${isTransRight ? '#4CAF50' : '#f44336'}; font-weight: bold;">
                                 ${isTransRight ? '<span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle;">check_circle</span>' : '<span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle;">cancel</span>'}
-                                ${userTrans || '<span style="color:#aaa;">(未填)</span>'}
+                                ${escapeHtml(userTrans) || '<span style="color:#aaa;">(未填)</span>'}
                             </div>
                             <div style="font-size: 0.85em; color: #81d4fa;">正解: ${q.translation}</div>
                         </td>
@@ -5494,13 +5685,12 @@
                 `;
             });
 
-            // 模擬考模式使用加分方式：從 0 累加得分，滿分 100 分
-            let finalScore = (totalPossiblePoints > 0) ? Math.round((earnedPoints / totalPossiblePoints) * 100) : 0;
+            const { score: finalScore, maxScore } = calcExamScore(scoring, examRecordDetails);
             const scoreEl = document.getElementById('examScoreDisplay');
-            scoreEl.textContent = `${finalScore} 分`;
-            if (finalScore >= 80) scoreEl.style.color = '#4CAF50';
-            else if (finalScore >= 60) scoreEl.style.color = '#ffb74d';
-            else scoreEl.style.color = '#f44336';
+            scoreEl.textContent = recordScoreText({ score: finalScore, maxScore });
+            scoreEl.style.color = recordScoreColor({ score: finalScore, maxScore });
+            document.getElementById('examScoreRule').textContent = `測驗總分 (滿分 ${maxScore} 分)`;
+            document.getElementById('examScoreRuleDetail').textContent = describeExamScoring(scoring);
 
             if (isAuto) {
                 showCustomAlert('時間到！系統已自動為您交卷並完成評分。');
@@ -5514,8 +5704,8 @@
                 score: finalScore,
                 count: examQuestions.length,
                 timeSpent: timeSpentStr,
-                earnedPoints: earnedPoints,
-                totalPossiblePoints: totalPossiblePoints,
+                maxScore: maxScore,
+                scoring: scoring,
                 record: examRecordDetails
             };
             examHist.push(recordEntry);
@@ -5527,7 +5717,7 @@
                 saveDeviceHistoryRecordToCloud('examHistory', recordEntry);
             }
 
-            if (finalScore >= 60) playVictorySound();
+            if (maxScore > 0 && finalScore / maxScore >= 0.6) playVictorySound();
             else playFailureSound();
         }
 
@@ -5544,7 +5734,7 @@
                 let list = [...hist].reverse();
                 let html = '';
                 list.forEach(h => {
-                    let badgeColor = (h.score >= 80) ? '#4CAF50' : (h.score >= 60 ? '#ffb74d' : '#f44336');
+                    let badgeColor = recordScoreColor(h);
                     let originalIdx = hist.indexOf(h);
                     let count = h.count || (h.record ? h.record.length : 0);
                     html += `
@@ -5552,11 +5742,11 @@
                             <div>
                                 <div style="color: #90caf9; font-size: 0.9em; font-weight: bold;">${escapeHtml(h.date)}</div>
                                 <div style="font-size: 0.85em; color: #bbb; margin-top: 3px;">
-                                    題數: ${count} 題 | 作答時間: ${escapeHtml(h.timeSpent || '未知')} (加分制)
+                                    題數: ${count} 題 | 作答時間: ${escapeHtml(h.timeSpent || '未知')}
                                 </div>
                             </div>
                             <div style="display: flex; align-items: center; gap: 10px;">
-                                <span style="font-size: 1.2em; font-weight: bold; color: ${badgeColor};">${h.score} 分</span>
+                                <span style="font-size: 1.2em; font-weight: bold; color: ${badgeColor};">${recordScoreText(h)}</span>
                                 <button type="button" class="btn-history-detail" onclick="viewHistoryDetail('exam', '${h.id || ''}', ${originalIdx}); event.stopPropagation();" style="background: #00838f; color: #fff; border: none; border-radius: 6px; padding: 5px 12px; font-size: 12px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
                                     <span class="material-symbols-outlined" style="font-size: 15px;">visibility</span> 查看詳細作答紀錄
                                 </button>
@@ -5690,11 +5880,13 @@
                     }
                     bodyHtml += `</tbody></table></div>`;
                 } else if (mode === 'exam') {
-                    let scoreColor = item.score >= 80 ? '#4CAF50' : (item.score >= 60 ? '#ffb74d' : '#f44336');
+                    let scoreColor = recordScoreColor(item);
+                    const scoring = item.scoring ? normalizeExamScoring(item.scoring) : null;
                     bodyHtml += `
                         <div style="background: #222; border-radius: 15px; padding: 20px; max-width: 500px; margin: 10px auto 20px auto; border: 2px solid #555;">
-                            <div style="font-size: 1.1em; color: #aaa;">測驗總分 (滿分 100 分，加分制)</div>
-                            <div style="font-size: 3.5em; font-weight: bold; color: ${scoreColor}; margin: 5px 0;">${item.score !== undefined ? item.score : 0} 分</div>
+                            <div style="font-size: 1.1em; color: #aaa;">測驗總分 (滿分 ${recordMaxScore(item)} 分)</div>
+                            ${scoring ? `<div style="font-size: 0.95em; color: #80deea;">${escapeHtml(describeExamScoring(scoring))}</div>` : ''}
+                            <div style="font-size: 3.5em; font-weight: bold; color: ${scoreColor}; margin: 5px 0;">${recordScoreText(item)}</div>
                             <div style="color: #64b5f6; font-size: 1.1em; margin-top: 8px;">作答時間：${escapeHtml(item.timeSpent || '未知')} (共 ${item.count || (item.record ? item.record.length : 0)} 題)</div>
                         </div>
                         <h4 style="color: #ffb74d; margin-top: 20px; font-size: 1.15em;"><span class="material-symbols-outlined" style="vertical-align: middle;">fact_check</span> 該次成績詳細報告</h4>
@@ -5729,7 +5921,7 @@
 
                             bodyHtml += `
                                 <tr>
-                                    <td style="font-weight: bold; color: #90caf9;">${idx}</td>
+                                    <td style="font-weight: bold; color: #90caf9;">${idx}${examPointsTag(scoring, r)}</td>
                                     <td>
                                         <div style="color: ${isWordRight ? '#4CAF50' : '#f44336'}; font-weight: bold;">
                                             ${isWordRight ? '<span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle;">check_circle</span>' : '<span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle;">cancel</span>'}
@@ -5832,6 +6024,7 @@
                 ? [r.userWord || '', r.correctWord || r.word || '', r.userPos || '', r.correctPos || '', r.userTrans || '', r.correctTrans || '', (r.isWordRight ? 1 : 0) + (r.isPosRight ? 2 : 0) + (r.isTransRight ? 4 : 0)]
                 : [r.q || '', r.ans || '', r.correct || '', r.isRight ? 1 : 0]);
             const payload = [1, mode, item.date || '', item.score || 0, mode === 'exam' ? (item.timeSpent || '') : (item.totalTime || 0), rows];
+            if (mode === 'exam' && item.scoring) payload.push(normalizeExamScoring(item.scoring));
             const raw = new TextEncoder().encode(JSON.stringify(payload));
             if (typeof CompressionStream === 'undefined') return '0' + _bytesToBase64Url(raw);
             const packed = await _readStreamLimited(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip')), 1e7);
@@ -5862,6 +6055,10 @@
                     userTrans: str(r[4]), correctTrans: str(r[5]),
                     isWordRight: !!(num(r[6]) & 1), isPosRight: !!(num(r[6]) & 2), isTransRight: !!(num(r[6]) & 4)
                 }));
+                if (data[6]) {
+                    item.scoring = normalizeExamScoring(data[6]);
+                    Object.assign(item, calcExamScore(item.scoring, item.record)); // 分數依規則重算，不採用連結裡的數字
+                }
             } else {
                 item.totalTime = num(data[4]);
                 item.record = rows.map(r => ({ q: str(r[0]), ans: str(r[1]), correct: str(r[2]), isRight: num(r[3]) === 1 }));
@@ -6183,7 +6380,7 @@
                     `;
                     return;
                 }
-                let badgeColor = (item.score >= 80) ? '#4CAF50' : (item.score >= 60 ? '#ffb74d' : '#f44336');
+                let badgeColor = recordScoreColor(item);
                 let modeColor = (item.mode === 'practice') ? '#42a5f5' : ((item.mode === 'spell') ? '#ab47bc' : '#ff9800');
                 let count = item.totalAnswered || item.count || (item.record ? item.record.length : 0);
                 let timeStr = item.timeSpent || (item.totalTime ? `${item.totalTime} 秒` : '未知');
@@ -6208,7 +6405,7 @@
                             </div>
                         </div>
                         <div style="display: flex; align-items: center; gap: 12px;">
-                            <div style="font-size: 1.35em; font-weight: bold; color: ${badgeColor};">${item.score} 分</div>
+                            <div style="font-size: 1.35em; font-weight: bold; color: ${badgeColor}; white-space: nowrap;">${recordScoreText(item)}</div>
                             <button type="button" class="btn-history-detail" onclick="viewHistoryDetail('${item.mode}', '${item.id || ''}', ${item.originalIndex}, ${devArg}); event.stopPropagation();" style="background: #00838f; color: #fff; border: none; border-radius: 6px; padding: 5px 10px; font-size: 12px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px;">
                                 <span class="material-symbols-outlined" style="font-size: 15px;">visibility</span> 查看詳細
                             </button>
@@ -6375,7 +6572,8 @@
                     }
                     lines.push(`【紀錄 #${idx + 1}】 [${item.modeName}] ${item.cloudDevice ? '(裝置: ' + item.cloudDevice + ')' : ''}`);
                     lines.push(`測驗時間：${item.date}`);
-                    lines.push(`最終得分：${item.score} 分`);
+                    lines.push(`最終得分：${recordScoreText(item)}`);
+                    if (item.mode === 'exam' && item.scoring) lines.push(`計分方式：${describeExamScoring(normalizeExamScoring(item.scoring))}`);
                     lines.push(`作答題數：${item.totalAnswered || item.count || (item.record ? item.record.length : 0)} 題`);
                     if (item.correctCount !== undefined) {
                         lines.push(`答對：${item.correctCount} 題 | 答錯：${item.errorCount} 題`);
@@ -6471,7 +6669,7 @@
     <!-- 右下角浮動列：版本號與回報問題按鈕 -->
     <div id="floatCorner" style="position: fixed; bottom: 14px; right: 16px; z-index: 9999; display: flex; align-items: center; gap: 8px;">
         <div id="versionBadge" style="background: rgba(30, 39, 46, 0.92); color: #80deea; border: 1px solid #00acc1; padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: bold; box-shadow: 0 2px 8px rgba(0,0,0,0.4); user-select: none;">
-            版本 46
+            版本 47
         </div>
         <div id="floatReportBtn" onclick="window.location.href = getLoginHubUrl('reportIssue')" style="background: #e53935; color: white; padding: 8px 16px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); cursor: pointer; font-weight: bold; display: flex; align-items: center; gap: 5px; font-size: 13.5px; user-select: none; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
             <span class="material-symbols-outlined" style="font-size: 17px;">help_outline</span> 回報問題
