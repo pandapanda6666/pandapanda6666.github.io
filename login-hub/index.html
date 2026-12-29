@@ -155,6 +155,8 @@
 
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+    <!-- custom_ui.js 會清掉網址列的 from 參數，必須先記下導回目的地（使用前仍會檢查是否為自家網站） -->
+    <script>window.loginHubFromParam = new URLSearchParams(window.location.search).get('from') || '';</script>
     <script src="../custom_ui.js"></script>
 </head>
 
@@ -2192,10 +2194,37 @@
 
         const targetAction = urlParams.get('action') || '';
         const isEditProfileAction = targetAction === 'settings' || targetAction === 'editProfile';
-        const rawRedirect = urlParams.get('from') || urlParams.get('redirect') || urlParams.get('returnUrl') || "";
-        if (rawRedirect) {
-            try { sessionStorage.setItem('login_hub_redirect_url', rawRedirect); } catch(e) {}
-        } else if (isEditProfileAction) {
+
+        // 登入後只能帶著 token 導回自家網站。主機名稱必須完全相同，不可改用 includes / endsWith 或 *.vercel.app。
+        const TRUSTED_RETURN_HOSTS = [
+            'pandapandaai.vercel.app',
+            'pandapanda6666.github.io',
+            'pandapanda-shop.vercel.app',
+            'pandapanda-seeker.vercel.app',
+            '1-in-10-trillion.vercel.app',
+            'think-for-animals.vercel.app',
+            'world-with-love.vercel.app'
+        ];
+        const LOCAL_RETURN_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+        // 可信任時傳回標準化後的完整網址，否則傳回空字串
+        function getTrustedReturnUrl(rawUrl) {
+            if (!rawUrl) return "";
+            let target;
+            try { target = new URL(rawUrl, window.location.href); } catch(e) { return ""; }
+            if (target.protocol !== 'https:' && target.protocol !== 'http:') return "";
+            if (target.username || target.password) return "";
+            const isTrusted = target.origin === window.location.origin
+                || LOCAL_RETURN_HOSTS.includes(target.hostname)
+                || (target.protocol === 'https:' && target.port === '' && TRUSTED_RETURN_HOSTS.includes(target.hostname));
+            return isTrusted ? target.href : "";
+        }
+
+        const rawRedirect = urlParams.get('from') || window.loginHubFromParam || urlParams.get('redirect') || urlParams.get('returnUrl') || "";
+        const trustedRedirect = getTrustedReturnUrl(rawRedirect);
+        if (trustedRedirect) {
+            try { sessionStorage.setItem('login_hub_redirect_url', trustedRedirect); } catch(e) {}
+        } else if (rawRedirect || isEditProfileAction) {
             try { sessionStorage.removeItem('login_hub_redirect_url'); } catch(e) {}
         }
 
@@ -2203,7 +2232,8 @@
         let storedRedirect = "";
         if (!isEditProfileAction) { try { storedRedirect = sessionStorage.getItem('login_hub_redirect_url') || ""; } catch(e) {} }
 
-        const redirectUrl = rawRedirect || storedRedirect || safeReferrer;
+        // 網址有指定目的地但不可信任時，直接當作沒有指定，不再退回其他來源
+        const redirectUrl = rawRedirect ? trustedRedirect : (getTrustedReturnUrl(storedRedirect) || getTrustedReturnUrl(safeReferrer));
 
         const requireLogin = urlParams.get('require') === '1' || urlParams.get('require') === 'true' || isEditProfileAction || !!redirectUrl;
 
@@ -3911,11 +3941,15 @@ avatar: window.currentRegAvatarBase64 || ''
             const user = (currentUserData && currentUserData.username) || localStorage.getItem('sso_user') || localStorage.getItem('panda_session_user') || '';
             const nickname = (currentUserData && currentUserData.nickname) || localStorage.getItem('sso_nickname') || localStorage.getItem('panda_nickname') || user;
             const avatar = (currentUserData && currentUserData.avatar) || localStorage.getItem('sso_avatar') || localStorage.getItem('panda_avatar') || '';
-            const targetUrl = redirectUrl || '../index.html';
+            const targetUrl = getTrustedReturnUrl(redirectUrl) || '../index.html';
             try { sessionStorage.removeItem('login_hub_redirect_url'); } catch(e) {}
             if (socket && socket.connected) socket.emit('clientAction', { action: '操作', details: '點擊 進入系統 返回本站' });
             try {
                 const target = new URL(targetUrl, window.location.href);
+                if (!getTrustedReturnUrl(target.href)) {
+                    window.location.href = target.href;
+                    return;
+                }
                 if (token) target.searchParams.set('token', token);
                 if (user) {
                     target.searchParams.set('auth', 'true');
@@ -3926,7 +3960,7 @@ avatar: window.currentRegAvatarBase64 || ''
                 if (serverUrl) target.searchParams.set('server', serverUrl);
                 window.location.href = target.href;
             } catch(e) {
-                window.location.href = targetUrl;
+                window.location.href = '../index.html';
             }
         };
 
