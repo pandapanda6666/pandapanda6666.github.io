@@ -167,6 +167,7 @@
     <link rel="icon" type="image/png" sizes="256x256" href="./favicon-256x256.png?v=300">
     <link rel="shortcut icon" href="/favicon.ico?v=300">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=300">
+    <link rel="manifest" href="/manifest.webmanifest">
     <link rel="apple-touch-icon" href="./apple-touch-icon.png?v=300">
     
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -2748,12 +2749,40 @@
         };
         window.enableDesktopNotifications = function() {
             if (!('Notification' in window)) {
-                alert('目前瀏覽器不支援桌面通知功能。');
+                alert('iPad 或 iPhone 要先按分享、加入主畫面，再從主畫面打開才能收通知。其他瀏覽器請換新版本。');
                 return;
             }
-            Notification.requestPermission().then(() => {
+            Notification.requestPermission().then(async (p) => {
                 window.renderAdminNotifications();
+                if (p !== 'granted') { alert('通知被擋住了，請到系統設定允許這個網站通知。'); return; }
+                try { await window.subscribeAdminPush(false); } catch (err) { alert('推播沒有開成功：' + err.message); }
             });
+        };
+        // 系統推播：iPad 的網頁版 app 和關著的網頁也收得到
+        window.subscribeAdminPush = async function(quiet) {
+            if (!('serviceWorker' in navigator) || !('PushManager' in window)) return false;
+            const api = 'https://tile-amber-unit.ngrok-free.dev/animal/api/push/';
+            const headers = { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1', 'X-Session-Token': localStorage.getItem('panda_session_token') || '' };
+            const reg = await navigator.serviceWorker.register('/panda-push-sw.js', { scope: '/' });
+            const get = async (path, body) => {
+                for (let i = 0; ; i++) {
+                    const res = await fetch(api + path, { method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body) });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok) return data;
+                    if (!data.starting || i > 8) throw new Error(data.detail || '伺服器沒有回應');
+                    await new Promise((ok) => setTimeout(ok, 3000));
+                }
+            };
+            const { key } = await get('key');
+            const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+            while (!reg.active) await new Promise((ok) => setTimeout(ok, 200));
+            let sub = await reg.pushManager.getSubscription();
+            if (sub && !quiet) { await sub.unsubscribe(); sub = null; }
+            sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+            const out = await get('on', { app: '官網', sub: sub.toJSON(), quiet: !!quiet });
+            if (!out.ok) throw new Error('推播服務沒有接受');
+            window._adminPushOn = true;
+            return true;
         };
         window.openAdminNotificationItem = function(id, link) {
             if (window.socket && window.socket.connected) {
@@ -4475,7 +4504,7 @@
                         window._adminNotifications.unshift(item);
                         if (window._adminNotifications.length > 200) window._adminNotifications.length = 200;
                         if (typeof window.renderAdminNotifications === 'function') window.renderAdminNotifications();
-                        if ('Notification' in window && Notification.permission === 'granted') {
+                        if ('Notification' in window && Notification.permission === 'granted' && !(window._adminPushOn && item.source === '動物翻譯機')) {
                             try {
                                 const n = new Notification(`[${item.source || '系統'}] ${item.title}`, {
                                     body: item.message || '',
@@ -4484,7 +4513,10 @@
                                 if (item.link) {
                                     n.onclick = () => { window.open(item.link, '_blank', 'noopener'); n.close(); };
                                 }
-                            } catch (e) {}
+                            } catch (e) {
+                                // iPad 和 Android 不支援上面那種寫法，改由 service worker 顯示
+                                navigator.serviceWorker?.getRegistration('/').then((reg) => reg?.showNotification(`[${item.source || '系統'}] ${item.title}`, { body: item.message || '', icon: '/favicon-256x256.png', data: item.link || '/' })).catch(() => {});
+                            }
                         }
                     });
 
@@ -4504,6 +4536,7 @@
                             renderAuthUI();
                             if (res.isAdmin && typeof window.fetchAdminNotifications === 'function') {
                                 window.fetchAdminNotifications();
+                                if ('Notification' in window && Notification.permission === 'granted') window.subscribeAdminPush(true).catch(() => {});
                             }
                         }
                     });
