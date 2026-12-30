@@ -24,18 +24,32 @@
 
         window.appId = window.location.hostname + window.location.pathname;
 
+        // 網址的 ?server= 與 localStorage 的 sso_server 可能被他人竄改，只接受官方伺服器與本機，避免登入 token 被送到陌生伺服器
+        function pandaIsLocalServer(address) {
+            try {
+                const url = new URL(address);
+                return ['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+            } catch (e) { return false; }
+        }
+        async function pandaResolveServerUrl(requested) {
+            try { requested = requested ? new URL(decodeURIComponent(requested)).origin : ''; } catch (e) { requested = 'invalid'; }
+            if (pandaIsLocalServer(requested)) return requested;
+            let official = '';
+            for (const file of ['/login-hub/server_url.txt', 'https://pandapandaai.vercel.app/login-hub/server_url.txt']) {
+                try {
+                    const res = await fetch(file + '?t=' + Date.now());
+                    if (!res.ok) continue;
+                    const url = new URL(atob((await res.text()).trim().split('').reverse().join('')));
+                    if (url.protocol === 'https:' || url.protocol === 'http:') { official = url.origin; break; }
+                } catch (e) {}
+            }
+            if (requested && requested !== official) console.warn('已忽略不在允許清單內的 server 位址');
+            return official;
+        }
+
         async function connectToServer() {
             const urlParams = new URLSearchParams(window.location.search);
-            let serverUrl = urlParams.get('server');
-            if (!serverUrl) {
-                try {
-                    const res = await fetch('server_url.txt');
-                    const text = await res.text();
-                    serverUrl = atob(text.trim().split('').reverse().join(''));
-                } catch (e) {
-                    console.error('Failed to get server url', e);
-                }
-            }
+            const serverUrl = await pandaResolveServerUrl(urlParams.get('server'));
             if (!serverUrl) {
                 document.body.innerHTML = '<h1 style="color:red;text-align:center;margin-top:20%">伺�??��??失�?，�?稍�??�試</h1>';
                 return;

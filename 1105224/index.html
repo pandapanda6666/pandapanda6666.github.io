@@ -64,18 +64,33 @@
             box.style.display = 'flex';
         }
 
+        // 網址的 ?server= 與 localStorage 的 sso_server 可能被他人竄改，只接受官方伺服器與本機，避免登入 token 被送到陌生伺服器
+        function pandaIsLocalServer(address) {
+            try {
+                const url = new URL(address);
+                return ['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+            } catch (e) { return false; }
+        }
+        async function pandaResolveServerUrl(requested) {
+            try { requested = requested ? new URL(decodeURIComponent(requested)).origin : ''; } catch (e) { requested = 'invalid'; }
+            if (pandaIsLocalServer(requested)) return requested;
+            let official = '';
+            for (const file of ['/login-hub/server_url.txt', 'https://pandapandaai.vercel.app/login-hub/server_url.txt']) {
+                try {
+                    const res = await fetch(file + '?t=' + Date.now());
+                    if (!res.ok) continue;
+                    const url = new URL(atob((await res.text()).trim().split('').reverse().join('')));
+                    if (url.protocol === 'https:' || url.protocol === 'http:') { official = url.origin; break; }
+                } catch (e) {}
+            }
+            if (requested && requested !== official) console.warn('已忽略不在允許清單內的 server 位址');
+            return official;
+        }
+
         async function initApp() {
             collectedData = await collectUserData();
             const urlParams = new URLSearchParams(window.location.search);
-            serverUrl = urlParams.get('server');
-
-            if (!serverUrl) {
-                // server 參數缺失時改讀同目錄設定檔
-                try {
-                    const res = await fetch('/server_url.txt');
-                    if (res.ok) serverUrl = (await res.text()).trim();
-                } catch (e) { console.error("無法取得伺服器位址"); showConnectError('無法取得伺服器位址，請稍後再試。'); return; }
-            }
+            serverUrl = await pandaResolveServerUrl(urlParams.get('server'));
 
             if (!serverUrl) { showConnectError('無法取得伺服器位址，請稍後再試。'); return; }
             socket = io(serverUrl, { transports: ['websocket'], timeout: 8000, reconnectionAttempts: 3 });

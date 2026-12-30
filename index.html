@@ -4378,8 +4378,33 @@
             }, 5000);
         }
 
+        // 網址的 ?server= 與 localStorage 的 sso_server 可能被他人竄改，只接受官方伺服器與本機，避免登入 token 被送到陌生伺服器
+        function pandaIsLocalServer(address) {
+            try {
+                const url = new URL(address);
+                return ['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+            } catch (e) { return false; }
+        }
+        async function pandaResolveServerUrl(requested) {
+            try { requested = requested ? new URL(decodeURIComponent(requested)).origin : ''; } catch (e) { requested = 'invalid'; }
+            if (pandaIsLocalServer(requested)) return requested;
+            let official = '';
+            for (const file of ['/login-hub/server_url.txt', 'https://pandapandaai.vercel.app/login-hub/server_url.txt']) {
+                try {
+                    const res = await fetch(file + '?t=' + Date.now());
+                    if (!res.ok) continue;
+                    const url = new URL(atob((await res.text()).trim().split('').reverse().join('')));
+                    if (url.protocol === 'https:' || url.protocol === 'http:') { official = url.origin; break; }
+                } catch (e) {}
+            }
+            if (requested && requested !== official) console.warn('已忽略不在允許清單內的 server 位址');
+            return official;
+        }
+
         (function initAuth() {
             const urlParams = new URLSearchParams(window.location.search);
+            if (!pandaIsLocalServer(localStorage.getItem('sso_server'))) localStorage.removeItem('sso_server');
+            const requestedServer = pandaResolveServerUrl(urlParams.get('server'));
             const urlToken = urlParams.get('token');
             if (urlToken) {
                 localStorage.setItem('panda_session_token', urlToken);
@@ -4391,7 +4416,7 @@
                 window.authInfo.user = urlParams.get('user') || localStorage.getItem('sso_user') || '使用者';
                 window.authInfo.nickname = urlParams.get('nickname') || localStorage.getItem('sso_nickname') || localStorage.getItem('panda_nickname') || urlParams.get('user') || window.authInfo.user;
                 window.authInfo.avatar = urlParams.get('avatar') || localStorage.getItem('sso_avatar') || '';
-                window.authInfo.server = urlParams.get('server') || localStorage.getItem('sso_server') || '';
+                window.authInfo.server = localStorage.getItem('sso_server') || '';
 
                 localStorage.setItem('sso_auth', 'true');
                 if (window.authInfo.user) {
@@ -4407,7 +4432,6 @@
                     localStorage.setItem('sso_avatar', window.authInfo.avatar);
                     localStorage.setItem('panda_avatar', window.authInfo.avatar);
                 }
-                if (window.authInfo.server) localStorage.setItem('sso_server', window.authInfo.server);
 
                 if (window.history.replaceState) {
                     const cleanUrl = window.location.protocol + "//" + window.location.host + window.location.pathname;
@@ -4541,37 +4565,7 @@
                 if (typeof checkAiBannerStatus === 'function') checkAiBannerStatus(sUrl);
             }
 
-            async function resolveServerUrl() {
-                let sUrl = '';
-                const params = new URLSearchParams(window.location.search);
-                if (params.get('server')) {
-                    sUrl = decodeURIComponent(params.get('server'));
-                } else {
-                    try {
-                        const res = await fetch(`login-hub/server_url.txt?t=${Date.now()}`);
-                        if (res.ok) {
-                            const text = await res.text();
-                            sUrl = atob(text.trim().split('').reverse().join(''));
-                        }
-                    } catch(e) {}
-                    if (!sUrl) {
-                        try {
-                            const res2 = await fetch(`server_url.txt?t=${Date.now()}`);
-                            if (res2.ok) {
-                                const t2 = await res2.text();
-                                sUrl = atob(t2.trim().split('').reverse().join(''));
-                            }
-                        } catch(e) {}
-                    }
-                }
-                if (!sUrl) {
-                    sUrl = window.authInfo.server || localStorage.getItem('sso_server');
-                }
-                if (sUrl) {
-                    onServerFound(sUrl);
-                }
-            }
-            resolveServerUrl();
+            requestedServer.then(onServerFound);
         })();
 
         // --- 管理員 AI 背景橫幅進度推播與任務觸發 ---

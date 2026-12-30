@@ -2267,6 +2267,31 @@
         let currentLang = 'zh';
         window.serverUrl = '';
 
+        // 網址的 ?server= 與 localStorage 的 sso_server 可能被他人竄改，只接受官方伺服器與本機，避免登入 token 被送到陌生伺服器
+        function pandaIsLocalServer(address) {
+            try {
+                const url = new URL(address);
+                return ['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+            } catch (e) { return false; }
+        }
+        async function pandaResolveServerUrl(requested) {
+            try { requested = requested ? new URL(decodeURIComponent(requested)).origin : ''; } catch (e) { requested = 'invalid'; }
+            if (pandaIsLocalServer(requested)) return requested;
+            let official = '';
+            for (const file of ['/login-hub/server_url.txt', 'https://pandapandaai.vercel.app/login-hub/server_url.txt']) {
+                try {
+                    const res = await fetch(file + '?t=' + Date.now());
+                    if (!res.ok) continue;
+                    const url = new URL(atob((await res.text()).trim().split('').reverse().join('')));
+                    if (url.protocol === 'https:' || url.protocol === 'http:') { official = url.origin; break; }
+                } catch (e) {}
+            }
+            if (requested && requested !== official) console.warn('已忽略不在允許清單內的 server 位址');
+            return official;
+        }
+        if (!pandaIsLocalServer(localStorage.getItem('sso_server'))) localStorage.removeItem('sso_server');
+        window.serverUrlReady = pandaResolveServerUrl(new URLSearchParams(window.location.search).get('server'));
+
         // 比賽資料結構 (向下相容與多屆生命週期)
         let db = {
             currentContestId: null,
@@ -2929,32 +2954,7 @@
 
         // --- 網路連線與資料同歩 ---
         async function initNetwork() {
-            let sUrl = '';
-            const params = new URLSearchParams(window.location.search);
-            if (params.get('server')) {
-                sUrl = decodeURIComponent(params.get('server'));
-            } else {
-                try {
-                    const res = await fetch(`https://pandapandaai.vercel.app/login-hub/server_url.txt?t=${Date.now()}`);
-                    if(res.ok) {
-                        const text = await res.text();
-                        sUrl = atob(text.trim().split('').reverse().join(''));
-                    }
-                } catch(e) {}
-                if (!sUrl) {
-                    try {
-                        const res2 = await fetch(`server_url.txt?t=${Date.now()}`);
-                        if (res2.ok) {
-                            const t2 = await res2.text();
-                            sUrl = atob(t2.trim().split('').reverse().join(''));
-                        }
-                    } catch(e) {}
-                }
-            }
-
-            if (!sUrl) {
-                sUrl = localStorage.getItem('sso_server') || window.location.origin;
-            }
+            const sUrl = (await window.serverUrlReady) || window.location.origin;
             window.serverUrl = sUrl;
             localStorage.setItem('sso_server', sUrl);
 
@@ -6109,6 +6109,7 @@
             if (!bar || !msgEl) return;
 
             let serverAnnouncement = null;
+            await window.serverUrlReady;
             const sUrl = window.serverUrl || (window.authInfo && window.authInfo.server) || localStorage.getItem('sso_server') || '';
             if (sUrl) {
                 try {
@@ -6214,6 +6215,7 @@
         window.seekerHeroTimer = null;
 
         async function initSeekerHeroBanners() {
+            await window.serverUrlReady;
             const sUrl = window.serverUrl || (window.authInfo && window.authInfo.server) || localStorage.getItem('sso_server') || '';
             if (sUrl) {
                 try {
